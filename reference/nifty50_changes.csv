@@ -1,0 +1,7 @@
+# NIFTY 50 inclusions/exclusions, one row per stock per change.
+# Fill this from official NSE Indices press releases ONLY. Do not guess.
+# effective_date = first trading session with the new composition (YYYY-MM-DD).
+# symbol = the NSE symbol as written at that time. change = ADD or REMOVE.
+# source = press release title/date or URL, so every row can be audited.
+# The list must be complete from your chosen --coverage-start up to the snapshot date.
+index_name,effective_date,symbol,change,source

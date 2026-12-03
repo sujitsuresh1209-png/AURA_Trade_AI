@@ -1,0 +1,276 @@
+"""Phase 1 workflows: ingest, rebuild derived tables, query, validate.
+
+These functions are what the CLI calls; notebooks can call them directly too.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from pathlib import Path
+
+import pandas as pd
+import psycopg
+
+from aura.calendar import eod_available_at, now_ist, weekdays_between
+from aura.config import Settings
+from aura.data import bhavcopy
+from aura.data.adjust import adjust_prices
+from aura.data.corporate_actions import parse_nse_export
+from aura.data.http import PoliteClient, sha256_file
+from aura.data.membership import (
+    Membership,
+    MembershipError,
+    read_change_events,
+    read_constituent_snapshot,
+    reconstruct,
+)
+from aura.data.quality_report import summarise, write_report
+from aura.data.securities import SymbolResolver, build_security_master_from_spans
+from aura.data.validation import Issue, validate_prices
+from aura.db import repository as repo
+
+log = logging.getLogger(__name__)
+
+SERIES_PRIORITY = {"EQ": 0, "BE": 1, "BZ": 2}
+
+
+@dataclass
+class IngestSummary:
+    ok: list[date] = field(default_factory=list)
+    not_found: list[date] = field(default_factory=list)
+    skipped: list[date] = field(default_factory=list)
+    failed: list[tuple[date, str]] = field(default_factory=list)
+    rows: int = 0
+
+    def __str__(self) -> str:
+        return (
+            f"{len(self.ok)} day(s) loaded ({self.rows} rows), {len(self.not_found)} with no file "
+            f"(holidays), {len(self.skipped)} already loaded, {len(self.failed)} failed"
+        )
+
+
+def _store_day(conn: psycopg.Connection, settings: Settings, d: date, df: pd.DataFrame, fmt: str,
+               url: str | None, sha: str | None) -> int:
+    if df.empty:
+        raise bhavcopy.BhavcopyFormatError(f"bhavcopy for {d} has no rows")
+    dates = set(df["trade_date"])
+    if dates != {d}:
+        raise bhavcopy.BhavcopyFormatError(f"file for {d} contains dates {sorted(dates)}")
+    kept = bhavcopy.filter_series(df, settings.series_filter)
+    n = repo.upsert_prices(conn, kept)
+    repo.record_source_file(
+        conn, trade_date=d, source="nse_bhavcopy", status="ok", source_format=fmt, url=url,
+        sha256=sha, row_count=len(kept), available_at=eod_available_at(d),
+    )
+    return n
+
+
+def ingest_bhavcopy_range(
+    conn: psycopg.Connection,
+    settings: Settings,
+    start: date,
+    end: date,
+    *,
+    include_weekends: bool = False,
+    refresh: bool = False,
+    client: PoliteClient | None = None,
+) -> IngestSummary:
+    """Download (or reuse cached) bhavcopies for ``start..end`` and load them. Resumable:
+    dates already loaded are skipped unless ``refresh``. Each day commits separately."""
+    client = client or PoliteClient(
+        settings.request_delay_seconds, settings.request_timeout_seconds, settings.max_retries
+    )
+    done = repo.attempted_dates(conn)
+    today = now_ist().date()
+    summary = IngestSummary()
+    for d in weekdays_between(start, end, include_weekends):
+        if d > today:
+            break
+        if not refresh and d in done:
+            summary.skipped.append(d)
+            continue
+        try:
+            outcome = bhavcopy.download(client, settings.raw_dir, d, refresh=refresh)
+            if outcome.status == "not_found":
+                # Today's file may simply not be published yet: don't record it as a holiday.
+                if d < today:
+                    repo.record_source_file(conn, trade_date=d, source="nse_bhavcopy", status="not_found")
+                    summary.not_found.append(d)
+                conn.commit()
+                continue
+            df = bhavcopy.read_zip(outcome.fetch.path)
+            summary.rows += _store_day(conn, settings, d, df, outcome.source_format,
+                                       outcome.fetch.url, outcome.fetch.sha256)
+            conn.commit()
+            summary.ok.append(d)
+            log.info("loaded %s (%s)", d, outcome.source_format)
+        except Exception as exc:  # keep going; report at the end
+            conn.rollback()
+            summary.failed.append((d, f"{type(exc).__name__}: {exc}"))
+            log.error("failed %s: %s", d, exc)
+    repo.rebuild_calendar(conn)
+    conn.commit()
+    return summary
+
+
+def ingest_bhavcopy_files(conn: psycopg.Connection, settings: Settings, paths: list[Path]) -> IngestSummary:
+    """Load bhavcopy zips (or CSVs) downloaded by hand, e.g. from the NSE website."""
+    summary = IngestSummary()
+    for path in sorted(paths):
+        try:
+            if path.suffix.lower() == ".zip":
+                df = bhavcopy.read_zip(path)
+            else:
+                df = bhavcopy.parse_csv(path.read_bytes())
+            d = df["trade_date"].iloc[0]
+            summary.rows += _store_day(conn, settings, d, df, df["source_format"].iloc[0],
+                                       f"file://{path.name}", sha256_file(path))
+            conn.commit()
+            summary.ok.append(d)
+        except Exception as exc:
+            conn.rollback()
+            summary.failed.append((date.min, f"{path.name}: {type(exc).__name__}: {exc}"))
+    repo.rebuild_calendar(conn)
+    conn.commit()
+    return summary
+
+
+def ingest_corporate_actions(conn: psycopg.Connection, path: Path) -> tuple[int, int, int]:
+    """Returns (parsed actions, newly inserted, needing review)."""
+    actions = parse_nse_export(path)
+    inserted = repo.insert_corporate_actions(conn, actions)
+    conn.commit()
+    review = sum(a.parse_status == "needs_review" for a in actions)
+    return len(actions), inserted, review
+
+
+def rebuild_securities(conn: psycopg.Connection) -> int:
+    master = build_security_master_from_spans(repo.price_listing_spans(conn))
+    n = repo.replace_security_listings(conn, master)
+    conn.commit()
+    return n
+
+
+def load_index_inputs(
+    conn: psycopg.Connection, index_name: str, snapshot_path: Path | None, as_of: date | None,
+    changes_path: Path | None,
+) -> None:
+    if snapshot_path is not None:
+        if as_of is None:
+            raise ValueError("--as-of is required with a snapshot file")
+        repo.replace_snapshot(conn, index_name, as_of, read_constituent_snapshot(snapshot_path))
+    if changes_path is not None:
+        events = [e for e in read_change_events(changes_path) if e.index_name == index_name]
+        repo.insert_change_events(conn, events)
+    conn.commit()
+
+
+def rebuild_membership(
+    conn: psycopg.Connection, index_name: str, coverage_start: date, expected_size: int | None = None
+) -> list[str]:
+    snap = repo.latest_snapshot(conn, index_name)
+    if snap is None:
+        raise MembershipError(f"no constituent snapshot loaded for {index_name}")
+    as_of, symbols = snap
+    master = repo.load_security_master(conn)
+    if master.empty:
+        raise MembershipError("security master is empty: load prices and run `aura build securities` first")
+    resolver = SymbolResolver(master)
+    intervals, warnings = reconstruct(
+        index_name, symbols, as_of, repo.load_change_events(conn, index_name), coverage_start,
+        resolver=resolver.resolve, expected_size=expected_size,
+    )
+    repo.replace_membership(conn, index_name, intervals, coverage_start, as_of)
+    conn.commit()
+    return warnings
+
+
+def universe(conn: psycopg.Connection, index_name: str, on: date) -> pd.DataFrame:
+    """Members of ``index_name`` on ``on``, with the symbol each traded under that day."""
+    loaded = repo.load_membership(conn, index_name)
+    if loaded is None:
+        raise MembershipError(f"membership for {index_name} not built yet")
+    intervals, coverage_start, as_of = loaded
+    members = Membership(intervals, coverage_start, as_of).members_on(on)
+    resolver = SymbolResolver(repo.load_security_master(conn))
+    rows = [(sid, resolver.symbol_on(sid, on)) for sid in sorted(members)]
+    return pd.DataFrame(rows, columns=["security_id", "symbol"])
+
+
+def get_prices(
+    conn: psycopg.Connection, symbol: str, start: date | None = None, end: date | None = None,
+    adjust: str = "split", as_of: date | None = None,
+) -> pd.DataFrame:
+    """Daily prices for the company that traded as ``symbol`` on ``as_of`` (default: its
+    latest listing), following it across renames and ISIN changes.
+
+    ``adjust``: "none" (raw), "split" (share-count events) or "total" (plus dividends).
+    """
+    master = repo.load_security_master(conn)
+    if master.empty:
+        raise LookupError("security master is empty: run `aura build securities`")
+    resolver = SymbolResolver(master)
+    sid = resolver.resolve(symbol, as_of or date.max)
+    if sid is None:
+        raise LookupError(f"unknown symbol {symbol}")
+    listings = master[master["security_id"] == sid]
+    symbols = sorted(set(listings["symbol"]))
+
+    raw = repo.load_prices(conn, symbols=symbols)
+    # Keep rows belonging to this security's (symbol, isin) listings only.
+    keys = set(zip(listings["symbol"], listings["isin"]))
+    raw = raw[[k in keys for k in zip(raw["symbol"], raw["isin"])]]
+    raw = (
+        raw.assign(_prio=raw["series"].map(SERIES_PRIORITY).fillna(9))
+        .sort_values(["trade_date", "_prio"])
+        .drop_duplicates("trade_date")
+        .drop(columns="_prio")
+    )
+
+    actions = repo.load_corporate_actions(conn, symbols)
+    if not actions.empty:
+        spans = listings.groupby("symbol").agg(first=("first_date", "min"), last=("last_date", "max"))
+        keep = [
+            spans.loc[s, "first"] <= ex <= spans.loc[s, "last"] + timedelta(days=30)
+            for s, ex in zip(actions["symbol"], actions["ex_date"])
+        ]
+        actions = actions[keep]
+    out = adjust_prices(raw, actions, mode=adjust)
+    out.insert(0, "security_id", sid)
+    if start:
+        out = out[out["trade_date"] >= start]
+    if end:
+        out = out[out["trade_date"] <= end]
+    return out.reset_index(drop=True)
+
+
+def run_quality(
+    conn: psycopg.Connection, settings: Settings, start: date | None = None, end: date | None = None
+) -> tuple[dict, Path]:
+    prices = repo.load_prices(conn, start, end)
+    calendar = [d for d in repo.load_calendar(conn) if (not start or d >= start) and (not end or d <= end)]
+    actions = repo.load_corporate_actions(conn)
+    known = set()
+    if not actions.empty:
+        sc = actions[actions["action_type"] != "dividend"]
+        known = set(zip(sc["symbol"], sc["ex_date"]))
+    issues = validate_prices(prices, calendar, known)
+    review = actions[actions["parse_status"] == "needs_review"] if not actions.empty else actions
+    issues += [
+        Issue("corporate_action_needs_review", "warning", r.ex_date, r.symbol, f"{r.action_type}: {r.purpose_raw}")
+        for r in review.itertuples()
+    ]
+    summary = summarise(issues)
+    context = {
+        "Date range": f"{start or (calendar[0] if calendar else '-')} to {end or (calendar[-1] if calendar else '-')}",
+        "Trading days": len(calendar),
+        "Price rows": len(prices),
+        "Symbols": prices["symbol"].nunique() if not prices.empty else 0,
+        "Corporate actions": len(actions),
+    }
+    md, _ = write_report(issues, settings.reports_dir, context)
+    repo.record_quality_run(conn, issues, start, end, summary, str(md))
+    conn.commit()
+    return summary, md

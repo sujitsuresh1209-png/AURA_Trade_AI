@@ -1,0 +1,164 @@
+# AURA Trade AI
+
+**Autonomous Unified Reinforcement-learning Agent for Indian Markets.** This is a personal
+research engine for systematic swing and positional trading of NSE cash equities.
+
+The project follows one rule: no model joins the system unless it beats the current best
+strategy on untouched out-of-sample data after realistic costs. See
+[docs/ROADMAP.md](docs/ROADMAP.md) for the locked plan.
+
+> **Current stage: Phase 1, Data foundation.** The pipeline collects, validates and stores
+> NSE end-of-day data, handles corporate actions and answers "which stocks were in
+> NIFTY 50 on date X?". There are no models or trading yet.
+
+## What Phase 1 gives you
+
+| Capability | Module |
+|---|---|
+| Download NSE bhavcopies in both formats (legacy until July 2024, UDiFF after). Downloads are rate-limited, cached and resumable | `aura.data.bhavcopy`, `aura.data.http` |
+| Trading calendar derived from the days NSE actually published data | `aura.calendar` |
+| One stable `security_id` per company across symbol renames and ISIN changes | `aura.data.securities` |
+| Corporate-action parsing (splits, bonuses, consolidations, rights, dividends, demergers) | `aura.data.corporate_actions` |
+| Raw prices stored untouched. Split-adjusted and total-return series computed on read. Already-adjusted input is refused | `aura.data.adjust` |
+| Point-in-time index membership, rebuilt from official change events | `aura.data.membership` |
+| Validation (duplicates, OHLC sanity, truncated files, gaps, stale prices, extreme moves, unrecorded corporate actions) and Markdown/JSON quality reports | `aura.data.validation`, `aura.data.quality_report` |
+
+## Setup on your laptop
+
+You need Python 3.11 or newer and PostgreSQL 14 or newer. The easiest way to get PostgreSQL
+is Docker Desktop. A native PostgreSQL install also works.
+
+```bash
+git clone https://github.com/sujitsuresh1209-png/AURA_Trade_AI.git
+```
+
+```bash
+cd AURA_Trade_AI
+```
+
+```bash
+python -m venv .venv
+```
+
+Activate the virtual environment. On Windows PowerShell use `.venv\Scripts\Activate.ps1`.
+On macOS or Linux use `source .venv/bin/activate`.
+
+```bash
+pip install -e ".[dev]"
+```
+
+```bash
+docker compose up -d
+```
+
+Copy `.env.example` to `.env`. Its defaults match the Docker database.
+
+```bash
+aura db init
+```
+
+## Loading data
+
+Load prices first. The first full run downloads about 2,500 files at one request every
+1.5 seconds, so it takes over an hour. It's safe to stop and rerun, because days that are
+already loaded are skipped.
+
+```bash
+aura ingest bhavcopy --start 2015-01-01 --end 2025-12-31
+```
+
+If NSE blocks scripted downloads from your network, download the files from the NSE
+website and load them directly:
+
+```bash
+aura ingest bhavcopy --files path/to/*.zip
+```
+
+Build the security master after every price load:
+
+```bash
+aura build securities
+```
+
+Load corporate actions. Get the CSV from NSE as described in
+[reference/README.md](reference/README.md):
+
+```bash
+aura ingest corporate-actions data/manual/CF-CA-equities.csv
+```
+
+Load NIFTY 50 membership. You need the current constituent list, plus the change history
+you compiled in `reference/nifty50_changes.csv`:
+
+```bash
+aura ingest index --snapshot data/manual/ind_nifty50list.csv --as-of 2026-12-03 --changes reference/nifty50_changes.csv
+```
+
+```bash
+aura build membership --coverage-start 2015-01-01
+```
+
+Check data quality. This writes a report to `reports/` and exits non-zero if errors are
+found:
+
+```bash
+aura quality
+```
+
+## Using the data
+
+```bash
+aura prices RELIANCE --start 2024-01-01 --adjust split
+```
+
+```bash
+aura universe 2019-06-03
+```
+
+From Python or a notebook:
+
+```python
+from datetime import date
+
+from aura.config import get_settings
+from aura.db.connection import connect
+from aura.pipeline import get_prices, universe
+
+with connect(get_settings().database_url) as conn:
+    members = universe(conn, "NIFTY 50", date(2019, 6, 3))
+    df = get_prices(conn, "RELIANCE", adjust="total")   # "none" | "split" | "total"
+```
+
+Use `split` adjustment for indicators and price levels, and `total` for return
+calculations.
+
+## Tests
+
+Run the unit tests:
+
+```bash
+pytest -q
+```
+
+The end-to-end tests run against a real PostgreSQL. **The test deletes everything in that
+database.** For safety, it refuses any database whose name does not contain "test".
+
+```bash
+AURA_TEST_DATABASE_URL=postgresql://aura:aura@localhost:5432/aura_test pytest -q
+```
+
+GitHub Actions runs both on every push.
+
+## Known limitations and assumptions
+
+- **The end-of-day data cut-off is an assumption.** EOD data counts as known from 18:00 IST
+  on the trade date. Backtests must act on it no earlier than the next session.
+- **NSE changed the bhavcopy format in July 2024.** The parser detects the format from the
+  file header, and the downloader tries both URLs.
+- **NIFTY 50 history before your `--coverage-start` is unknown.** Queries for earlier dates
+  raise an error instead of silently using today's members.
+- **Some corporate actions need review.** Demergers and schemes of arrangement are flagged
+  for manual review. Where possible, the price adjustment falls back to the ratio implied
+  by the exchange's own adjusted previous close.
+- **This project is not investment advice.** No live trading exists. Phase 9 needs
+  separate regulatory and broker onboarding.

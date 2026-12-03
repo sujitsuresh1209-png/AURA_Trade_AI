@@ -1,0 +1,208 @@
+"""Command-line interface:  aura <group> <command> [options]   (aura --help)"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+from datetime import date
+from pathlib import Path
+
+import pandas as pd
+
+from aura.config import get_settings
+
+
+def _date(s: str) -> date:
+    return date.fromisoformat(s)
+
+
+def _connect():
+    from aura.db.connection import connect
+
+    return connect(get_settings().database_url)
+
+
+def cmd_db_init(args) -> int:
+    from aura.db.connection import init_schema
+
+    with _connect() as conn:
+        init_schema(conn)
+    print("Schema is up to date.")
+    return 0
+
+
+def cmd_ingest_bhavcopy(args) -> int:
+    from aura.pipeline import ingest_bhavcopy_files, ingest_bhavcopy_range
+
+    settings = get_settings()
+    with _connect() as conn:
+        if args.files:
+            summary = ingest_bhavcopy_files(conn, settings, [Path(p) for p in args.files])
+        else:
+            if not (args.start and args.end):
+                print("Give --start and --end, or --files.", file=sys.stderr)
+                return 2
+            summary = ingest_bhavcopy_range(
+                conn, settings, args.start, args.end,
+                include_weekends=args.include_weekends, refresh=args.refresh,
+            )
+    print(summary)
+    for d, err in summary.failed[:20]:
+        print(f"  FAILED {d}: {err}")
+    return 1 if summary.failed else 0
+
+
+def cmd_ingest_actions(args) -> int:
+    from aura.pipeline import ingest_corporate_actions
+
+    with _connect() as conn:
+        parsed, inserted, review = ingest_corporate_actions(conn, Path(args.file))
+    print(f"{parsed} actions parsed, {inserted} new, {review} need manual review "
+          "(listed in the data quality report).")
+    return 0
+
+
+def cmd_ingest_index(args) -> int:
+    from aura.pipeline import load_index_inputs
+
+    with _connect() as conn:
+        load_index_inputs(
+            conn, args.index,
+            Path(args.snapshot) if args.snapshot else None, args.as_of,
+            Path(args.changes) if args.changes else None,
+        )
+    print("Index inputs loaded. Next: aura build membership")
+    return 0
+
+
+def cmd_build_securities(args) -> int:
+    from aura.pipeline import rebuild_securities
+
+    with _connect() as conn:
+        n = rebuild_securities(conn)
+    print(f"Security master rebuilt: {n} listings.")
+    return 0
+
+
+def cmd_build_membership(args) -> int:
+    from aura.pipeline import rebuild_membership
+
+    with _connect() as conn:
+        warnings = rebuild_membership(conn, args.index, args.coverage_start, args.expected_size)
+    print(f"Membership rebuilt for {args.index} from {args.coverage_start}.")
+    for w in warnings:
+        print(f"  WARNING {w}")
+    return 0
+
+
+def cmd_quality(args) -> int:
+    from aura.pipeline import run_quality
+
+    with _connect() as conn:
+        summary, path = run_quality(conn, get_settings(), args.start, args.end)
+    sev = summary["by_severity"]
+    print(f"{'PASSED' if summary['passed'] else 'FAILED'}: {sev['error']} errors, "
+          f"{sev['warning']} warnings, {sev['info']} info. Report: {path}")
+    return 0 if summary["passed"] else 1
+
+
+def cmd_prices(args) -> int:
+    from aura.pipeline import get_prices
+
+    with _connect() as conn:
+        df = get_prices(conn, args.symbol, args.start, args.end, adjust=args.adjust)
+    cols = ["trade_date", "symbol", "series", "open", "high", "low", "close", "volume"]
+    if args.adjust != "none":
+        cols += ["adj_factor", "adj_close"]
+    with pd.option_context("display.width", 200, "display.max_rows", args.rows):
+        print(df[cols].tail(args.rows).to_string(index=False))
+    if args.csv:
+        df.to_csv(args.csv, index=False)
+        print(f"Wrote {len(df)} rows to {args.csv}")
+    return 0
+
+
+def cmd_universe(args) -> int:
+    from aura.pipeline import universe
+
+    with _connect() as conn:
+        df = universe(conn, args.index, args.date)
+    print(f"{args.index} on {args.date}: {len(df)} members")
+    print(", ".join(df["symbol"].astype(str)))
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="aura", description="AURA Trade AI: Phase 1 data foundation")
+    p.add_argument("-v", "--verbose", action="store_true")
+    sub = p.add_subparsers(dest="group", required=True)
+
+    db = sub.add_parser("db", help="database").add_subparsers(dest="cmd", required=True)
+    db.add_parser("init", help="create or update tables").set_defaults(func=cmd_db_init)
+
+    ing = sub.add_parser("ingest", help="load source data").add_subparsers(dest="cmd", required=True)
+    b = ing.add_parser("bhavcopy", help="NSE end-of-day prices")
+    b.add_argument("--start", type=_date)
+    b.add_argument("--end", type=_date)
+    b.add_argument("--files", nargs="+", help="load hand-downloaded bhavcopy zip/csv files instead")
+    b.add_argument("--include-weekends", action="store_true", help="also try Saturdays/Sundays (special sessions)")
+    b.add_argument("--refresh", action="store_true", help="re-download and reload dates already loaded")
+    b.set_defaults(func=cmd_ingest_bhavcopy)
+    a = ing.add_parser("corporate-actions", help="NSE corporate actions CSV export")
+    a.add_argument("file")
+    a.set_defaults(func=cmd_ingest_actions)
+    ix = ing.add_parser("index", help="index constituent snapshot and/or change events")
+    ix.add_argument("--index", default="NIFTY 50")
+    ix.add_argument("--snapshot", help="constituent list CSV (e.g. ind_nifty50list.csv)")
+    ix.add_argument("--as-of", type=_date, help="date the snapshot was valid for")
+    ix.add_argument("--changes", help="change events CSV (see reference/nifty50_changes.csv)")
+    ix.set_defaults(func=cmd_ingest_index)
+
+    bld = sub.add_parser("build", help="rebuild derived tables").add_subparsers(dest="cmd", required=True)
+    bld.add_parser("securities", help="security master from prices").set_defaults(func=cmd_build_securities)
+    m = bld.add_parser("membership", help="point-in-time index membership")
+    m.add_argument("--index", default="NIFTY 50")
+    m.add_argument("--coverage-start", type=_date, required=True,
+                   help="earliest date from which your change list is complete")
+    m.add_argument("--expected-size", type=int, default=50)
+    m.set_defaults(func=cmd_build_membership)
+
+    q = sub.add_parser("quality", help="data quality checks and report")
+    q.add_argument("--start", type=_date)
+    q.add_argument("--end", type=_date)
+    q.set_defaults(func=cmd_quality)
+
+    pr = sub.add_parser("prices", help="show prices for a symbol")
+    pr.add_argument("symbol")
+    pr.add_argument("--start", type=_date)
+    pr.add_argument("--end", type=_date)
+    pr.add_argument("--adjust", choices=["none", "split", "total"], default="split")
+    pr.add_argument("--rows", type=int, default=15)
+    pr.add_argument("--csv", help="also write all rows to this CSV file")
+    pr.set_defaults(func=cmd_prices)
+
+    u = sub.add_parser("universe", help="index members on a date")
+    u.add_argument("date", type=_date)
+    u.add_argument("--index", default="NIFTY 50")
+    u.set_defaults(func=cmd_universe)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    logging.basicConfig(
+        level=logging.INFO if args.verbose else logging.WARNING,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    try:
+        return args.func(args)
+    except Exception as exc:  # concise errors for expected failures
+        if args.verbose:
+            raise
+        print(f"error: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,138 @@
+"""End-to-end Phase 1 pipeline against a real PostgreSQL, with NSE replaced by a fake server.
+
+Run with:  AURA_TEST_DATABASE_URL=postgresql://.../aura_test pytest -m db
+"""
+
+from datetime import date
+
+import pytest
+
+from aura.config import Settings
+from aura.data.http import NotFound, PoliteClient
+from aura.data.membership import MembershipError
+from aura.db import repository as repo
+from aura.db.connection import connect, init_schema
+from aura import pipeline
+from synthetic import (
+    CORPORATE_ACTIONS_CSV, HOLIDAY, NIFTY_CHANGES_CSV, NIFTY_SNAPSHOT_CSV, TRADING_DAYS, url_map,
+)
+
+pytestmark = pytest.mark.db
+
+
+class FakeNSE(PoliteClient):
+    def __init__(self):
+        super().__init__(delay_seconds=0)
+        self.files = url_map()
+        self.requests: list[str] = []
+
+    def get_bytes(self, url):
+        self.requests.append(url)
+        if url not in self.files:
+            raise NotFound(url)
+        return self.files[url]
+
+
+@pytest.fixture
+def conn(db_url):
+    with connect(db_url) as c:
+        c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+        c.commit()
+        init_schema(c)
+        init_schema(c)  # idempotent
+        yield c
+
+
+@pytest.fixture
+def loaded(conn, tmp_path):
+    settings = Settings(data_dir=tmp_path / "data", reports_dir=tmp_path / "reports", request_delay_seconds=0)
+    fake = FakeNSE()
+    summary = pipeline.ingest_bhavcopy_range(conn, settings, date(2024, 7, 1), date(2024, 7, 12), client=fake)
+    (tmp_path / "ca.csv").write_text(CORPORATE_ACTIONS_CSV)
+    pipeline.ingest_corporate_actions(conn, tmp_path / "ca.csv")
+    pipeline.rebuild_securities(conn)
+    (tmp_path / "snap.csv").write_text(NIFTY_SNAPSHOT_CSV)
+    (tmp_path / "chg.csv").write_text(NIFTY_CHANGES_CSV)
+    pipeline.load_index_inputs(conn, "NIFTY 50", tmp_path / "snap.csv", date(2024, 7, 12), tmp_path / "chg.csv")
+    pipeline.rebuild_membership(conn, "NIFTY 50", coverage_start=date(2024, 7, 1))
+    return conn, settings, fake, summary
+
+
+def test_ingest_both_formats_and_holiday(loaded):
+    conn, settings, fake, summary = loaded
+    assert summary.ok == TRADING_DAYS
+    assert summary.not_found == [HOLIDAY]
+    assert not summary.failed
+    assert repo.load_calendar(conn) == TRADING_DAYS
+    fmts = dict(conn.execute("SELECT trade_date, source_format FROM source_files WHERE status='ok'").fetchall())
+    assert fmts[date(2024, 7, 4)] == "legacy" and fmts[date(2024, 7, 8)] == "udiff"
+    # The bond series was filtered out; raw zips are cached on disk.
+    assert conn.execute("SELECT count(*) FROM eod_prices_raw WHERE series='GS'").fetchone()[0] == 0
+    assert len(list((settings.raw_dir / "nse" / "bhavcopy" / "2024").glob("*.zip"))) == len(TRADING_DAYS)
+
+
+def test_rerun_is_resumable_and_uses_no_network(loaded):
+    conn, settings, _, _ = loaded
+    fake = FakeNSE()
+    again = pipeline.ingest_bhavcopy_range(conn, settings, date(2024, 7, 1), date(2024, 7, 12), client=fake)
+    assert fake.requests == [] and len(again.skipped) == len(TRADING_DAYS) + 1
+    before = conn.execute("SELECT count(*) FROM eod_prices_raw").fetchone()[0]
+    pipeline.ingest_bhavcopy_range(conn, settings, date(2024, 7, 1), date(2024, 7, 12), client=fake, refresh=True)
+    assert conn.execute("SELECT count(*) FROM eod_prices_raw").fetchone()[0] == before  # no duplicates
+
+
+def test_prices_follow_split_with_isin_change(loaded):
+    conn = loaded[0]
+    df = pipeline.get_prices(conn, "ABC", adjust="split")
+    assert len(df) == len(TRADING_DAYS)
+    assert df["isin"].nunique() == 2
+    # Raw jumps 10x at the split; adjusted series is continuous.
+    pre, post = df.iloc[2], df.iloc[3]
+    assert pre["close"] / post["close"] > 9
+    assert pre["close"] == 1010 and post["close"] == 102.5
+    assert pre["adj_close"] == pytest.approx(101.0) and post["adj_close"] == 102.5
+    assert df["adj_volume"].iloc[0] == df["volume"].iloc[0] * 10
+    raw = pipeline.get_prices(conn, "ABC", adjust="none")
+    assert raw["close"].tolist() == df["close"].tolist()
+
+
+def test_prices_follow_rename(loaded):
+    conn = loaded[0]
+    df = pipeline.get_prices(conn, "NEWXYZ", adjust="none")
+    assert df["symbol"].tolist()[:4] == ["XYZ"] * 4 and df["symbol"].iloc[-1] == "NEWXYZ"
+    assert len(df) == len(TRADING_DAYS)
+
+
+def test_total_return_mode(loaded):
+    conn = loaded[0]
+    df = pipeline.get_prices(conn, "RELIANCE", adjust="total")
+    before = df[df["trade_date"] < date(2024, 7, 9)]
+    assert (before["adj_factor"] < 1).all() and df["adj_factor"].iloc[-1] == 1
+
+
+def test_point_in_time_universe(loaded):
+    conn = loaded[0]
+    assert set(pipeline.universe(conn, "NIFTY 50", date(2024, 7, 2))["symbol"]) == {"RELIANCE", "ABC"}
+    assert set(pipeline.universe(conn, "NIFTY 50", date(2024, 7, 4))["symbol"]) == {"RELIANCE", "ABC", "XYZ"}
+    assert set(pipeline.universe(conn, "NIFTY 50", date(2024, 7, 12))["symbol"]) == {"RELIANCE", "NEWXYZ", "DEF"}
+    with pytest.raises(MembershipError):
+        pipeline.universe(conn, "NIFTY 50", date(2024, 6, 28))
+
+
+def test_quality_report(loaded):
+    conn, settings, _, _ = loaded
+    summary, path = pipeline.run_quality(conn, settings)
+    text = path.read_text()
+    assert summary["passed"], text
+    # Split and bonus days are explained by corporate actions, so not flagged.
+    assert "unrecorded_corporate_action" not in text
+    assert "No issues found" in text
+    assert conn.execute("SELECT count(*) FROM data_quality_runs").fetchone()[0] == 1
+
+
+def test_quality_flags_unrecorded_action(conn, tmp_path):
+    settings = Settings(data_dir=tmp_path / "data", reports_dir=tmp_path / "reports", request_delay_seconds=0)
+    pipeline.ingest_bhavcopy_range(conn, settings, date(2024, 7, 1), date(2024, 7, 12), client=FakeNSE())
+    summary, path = pipeline.run_quality(conn, settings)  # no corporate actions loaded
+    text = path.read_text()
+    assert "unrecorded_corporate_action" in text and "DEF" in text

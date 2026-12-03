@@ -1,0 +1,17 @@
+# Local PostgreSQL for AURA Trade AI.  Start with:  docker compose up -d
+services:
+  postgres:
+    image: postgres:16
+    container_name: aura-postgres
+    environment:
+      POSTGRES_USER: aura
+      POSTGRES_PASSWORD: aura
+      POSTGRES_DB: aura
+    ports:
+      - "5432:5432"
+    volumes:
+      - aura-pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+
+volumes:
+  aura-pgdata:
