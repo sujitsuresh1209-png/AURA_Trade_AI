@@ -15,9 +15,9 @@ IST = ZoneInfo("Asia/Kolkata")
 
 MARKET_OPEN = time(9, 15)
 MARKET_CLOSE = time(15, 30)
-# Conservative point-in-time assumption: end-of-day bhavcopy data is treated as
-# known only from this time on the trade date. Anything that uses EOD data must not
-# act on it before then (in backtests: trade at the next session at the earliest).
+# Default point-in-time assumption: end-of-day bhavcopy data is treated as known only
+# from this time on the trade date. Configurable (Settings.eod_available_time) and checked
+# against real publication times. Backtests act on EOD data at the next session at the earliest.
 EOD_DATA_AVAILABLE_AT = time(18, 0)
 
 
@@ -31,9 +31,9 @@ def to_ist(dt: datetime) -> datetime:
     return dt.astimezone(IST)
 
 
-def eod_available_at(trade_date: date) -> datetime:
+def eod_available_at(trade_date: date, at: time = EOD_DATA_AVAILABLE_AT) -> datetime:
     """Earliest moment the end-of-day data for ``trade_date`` may be used."""
-    return datetime.combine(trade_date, EOD_DATA_AVAILABLE_AT, tzinfo=IST)
+    return datetime.combine(trade_date, at, tzinfo=IST)
 
 
 def weekdays_between(start: date, end: date, include_weekends: bool = False) -> list[date]:

@@ -136,3 +136,111 @@ def test_quality_flags_unrecorded_action(conn, tmp_path):
     summary, path = pipeline.run_quality(conn, settings)  # no corporate actions loaded
     text = path.read_text()
     assert "unrecorded_corporate_action" in text and "DEF" in text
+
+
+# --- holiday vs. missing data, publication times, migrations ------------------------------
+
+def settings_for(tmp_path, **kw):
+    return Settings(data_dir=tmp_path / "data", reports_dir=tmp_path / "reports", request_delay_seconds=0, **kw)
+
+
+def classifications(conn):
+    return dict(conn.execute(
+        "SELECT trade_date, day_classification FROM source_files WHERE source='nse_bhavcopy'").fetchall())
+
+
+def test_holiday_is_verified_by_prices(loaded):
+    conn = loaded[0]
+    cls = classifications(conn)
+    assert cls[HOLIDAY] == "holiday_verified"
+    assert all(cls[d] == "trading" for d in TRADING_DAYS)
+
+
+def test_sql_continuity_matches_python(loaded):
+    from aura.data.continuity import compute_continuity
+
+    conn = loaded[0]
+    assert repo.compute_continuity(conn) == compute_continuity(repo.load_prices(conn))
+
+
+def test_missing_file_is_not_treated_as_holiday(conn, tmp_path):
+    fake = FakeNSE()
+    lost = date(2024, 7, 10)
+    fake.files = {u: b for u, b in fake.files.items() if "20240710" not in u}
+    s = settings_for(tmp_path)
+    summary = pipeline.ingest_bhavcopy_range(conn, s, date(2024, 7, 1), date(2024, 7, 12), client=fake)
+    assert lost in summary.not_found
+    cls = classifications(conn)
+    assert cls[lost] == "missing_suspected" and cls[HOLIDAY] == "holiday_verified"
+    result, path = pipeline.run_quality(conn, s)
+    assert not result["passed"]
+    assert "missing_session" in path.read_text() and "2024-07-10" in path.read_text()
+
+
+def test_session_never_attempted_is_detected(conn, tmp_path):
+    # E.g. a special weekend session we never tried to download: simulated by a range gap.
+    s = settings_for(tmp_path)
+    pipeline.ingest_bhavcopy_range(conn, s, date(2024, 7, 1), date(2024, 7, 9), client=FakeNSE())
+    pipeline.ingest_bhavcopy_range(conn, s, date(2024, 7, 11), date(2024, 7, 12), client=FakeNSE())
+    result, path = pipeline.run_quality(conn, s)
+    text = path.read_text()
+    assert not result["passed"] and "missing_session" in text and "2024-07-11" in text
+
+
+def test_trailing_no_file_day_is_unverified(conn, tmp_path):
+    s = settings_for(tmp_path)
+    pipeline.ingest_bhavcopy_range(conn, s, date(2024, 7, 1), date(2024, 7, 5), client=FakeNSE())
+    assert classifications(conn)[HOLIDAY] == "unverified"
+    result, path = pipeline.run_quality(conn, s)
+    assert result["passed"] and "unverified_non_trading_day" in path.read_text()
+    # Once the next session arrives, the same date becomes a verified holiday.
+    pipeline.ingest_bhavcopy_range(conn, s, date(2024, 7, 8), date(2024, 7, 8), client=FakeNSE())
+    assert classifications(conn)[HOLIDAY] == "holiday_verified"
+
+
+class TimestampedNSE(FakeNSE):
+    """Serves files with a Last-Modified header of 18:35 IST on the trade date."""
+
+    def get_bytes(self, url):
+        import re
+        from datetime import datetime
+
+        content = super().get_bytes(url)
+        if m := re.search(r"_(\d{8})_F_", url):
+            d = datetime.strptime(m.group(1), "%Y%m%d").date()
+        else:
+            d = datetime.strptime(re.search(r"cm(\d{2}[A-Z]{3}\d{4})bhav", url).group(1), "%d%b%Y").date()
+        self.last_headers = {"Last-Modified": f"{d:%a, %d %b %Y} 13:05:00 GMT"}
+        return content
+
+
+def test_publication_time_is_checked_against_assumption(conn, tmp_path):
+    from datetime import time
+
+    s = settings_for(tmp_path)  # assumes 18:00; server says 18:35 IST
+    pipeline.ingest_bhavcopy_range(conn, s, date(2024, 7, 1), date(2024, 7, 12), client=TimestampedNSE())
+    pt = pipeline.publication_times(conn, s)
+    assert len(pt) == len(TRADING_DAYS) and pt["after_assumption"].all()
+    assert set(pt["published_ist"].str[-5:]) == {"18:35"}
+    _, path = pipeline.run_quality(conn, s)
+    assert "late_publication" in path.read_text()
+
+    later = settings_for(tmp_path / "b", eod_available_time=time(19, 0))
+    assert not pipeline.publication_times(conn, later)["after_assumption"].any()
+
+
+def test_migration_upgrades_a_version_1_database(db_url):
+    from importlib import resources
+
+    from aura.db.connection import current_version
+
+    with connect(db_url) as c:
+        c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+        c.execute(resources.files("aura.db").joinpath("schema.sql").read_text())  # v1 only
+        c.execute("INSERT INTO source_files (trade_date, source, status) VALUES ('2024-07-01', 'nse_bhavcopy', 'ok')")
+        c.commit()
+        assert current_version(c) == 1
+        applied = init_schema(c)
+        assert applied == ["0002_day_verification.sql"] and current_version(c) == 2
+        assert c.execute("SELECT count(*) FROM source_files").fetchone()[0] == 1  # data kept
+        assert init_schema(c) == []  # idempotent

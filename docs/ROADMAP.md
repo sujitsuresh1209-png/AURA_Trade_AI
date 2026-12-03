@@ -53,13 +53,17 @@ development. Live trading is a separate approval milestone (Phase 9).
 
 Definition of done: retrieve historical data for a stock on any supported trading date,
 know whether it was in NIFTY 50 on that date, and account for corporate actions.
+**Validated** means checked against real NSE data. See
+[PHASE1_VERIFICATION.md](PHASE1_VERIFICATION.md).
 
-- [x] Installable `aura` package, CLI, PostgreSQL schema
-- [x] Bhavcopy downloader (legacy + UDiFF formats), resumable, cached, polite
-- [x] Trading calendar derived from data; IST helpers
-- [x] Security master across renames and ISIN changes
-- [x] Corporate actions parser and split / total-return adjustment
-- [x] Point-in-time index membership reconstruction
-- [x] Validation checks and data quality reports
-- [ ] Real data loaded on the development laptop (needs NSE access; see README)
-- [ ] NIFTY 50 change history compiled from NSE Indices press releases
+| Component | Implemented | Validated on real data |
+|---|---|---|
+| `aura` package, CLI, PostgreSQL schema + migrations | yes | pending |
+| Bhavcopy downloader and parser (legacy + UDiFF) | yes | **pending: formats written from documentation, tested on synthetic files** |
+| Holiday vs. missing-data verification (price continuity) | yes | pending |
+| EOD availability time (configurable, checked via Last-Modified) | yes | pending: 18:00 IST is an assumption |
+| Security master across renames and ISIN changes | yes | pending |
+| Corporate actions parser and adjustment | yes | **pending: NSE export columns and wording to confirm** |
+| Point-in-time NIFTY 50 membership | yes | blocked on compiling the change history |
+| Validation checks and quality reports | yes | pending |
+| Tests | 58 passing, 90 % line coverage | n/a |

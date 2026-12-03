@@ -27,7 +27,9 @@ def cmd_db_init(args) -> int:
     from aura.db.connection import init_schema
 
     with _connect() as conn:
-        init_schema(conn)
+        applied = init_schema(conn)
+    for name in applied:
+        print(f"Applied migration {name}")
     print("Schema is up to date.")
     return 0
 
@@ -96,6 +98,69 @@ def cmd_build_membership(args) -> int:
     return 0
 
 
+def cmd_build_calendar(args) -> int:
+    from aura.pipeline import verify_calendar
+
+    with _connect() as conn:
+        counts = verify_calendar(conn)
+    print("Calendar verified: " + ", ".join(f"{n} {k}" for k, n in sorted(counts.items())))
+    if counts.get("missing_suspected"):
+        print("  Some no-file dates look like real sessions: run `aura quality` for details.")
+    return 1 if counts.get("missing_suspected") else 0
+
+
+def cmd_inspect_bhavcopy(args) -> int:
+    """Parse real files without a database and run row-level checks: step one of validation."""
+    from aura.data import bhavcopy
+    from aura.data.validation import check_duplicates, check_missing_values, check_ohlc
+
+    bad = 0
+    for name in args.files:
+        path = Path(name)
+        try:
+            df = bhavcopy.read_zip(path) if path.suffix.lower() == ".zip" else bhavcopy.parse_csv(path.read_bytes())
+        except Exception as exc:
+            bad += 1
+            print(f"{path.name}: PARSE FAILED: {type(exc).__name__}: {exc}")
+            continue
+        issues = check_duplicates(df) + check_missing_values(df) + check_ohlc(df)
+        eq = df[df["series"] == "EQ"]
+        dates = sorted(set(df["trade_date"]))
+        print(f"{path.name}: format={df['source_format'].iloc[0]} date={','.join(map(str, dates))} "
+              f"rows={len(df)} EQ={len(eq)} series={df['series'].nunique()} issues={len(issues)}")
+        for i in issues[:5]:
+            print(f"    {i.severity} {i.check} {i.symbol}: {i.detail}")
+        if args.show:
+            sample = eq[eq["symbol"].isin(args.show)]
+            print(sample.drop(columns=["source_format"]).to_string(index=False))
+        bad += any(i.severity == "error" for i in issues) or len(dates) != 1
+    return 1 if bad else 0
+
+
+def cmd_publication_times(args) -> int:
+    from aura.pipeline import publication_times
+
+    settings = get_settings()
+    with _connect() as conn:
+        f = publication_times(conn, settings)
+    if f.empty:
+        print("No publication times recorded yet (they come from files downloaded by `aura ingest bhavcopy`).")
+        return 0
+    mins = f.loc[f["same_day"], "minutes_after_midnight"]
+    fmt = lambda m: f"{int(m) // 60:02d}:{int(m) % 60:02d}"
+    print(f"{len(f)} files with a server timestamp; assumed availability {settings.eod_available_time:%H:%M} IST")
+    if not mins.empty:
+        print(f"  same-day publication: earliest {fmt(mins.min())}, median {fmt(mins.median())}, "
+              f"90th percentile {fmt(mins.quantile(0.9))}, latest {fmt(mins.max())}")
+    print(f"  published later than assumed: {int(f['after_assumption'].sum())} "
+          f"(of which not on the trade date: {int((~f['same_day']).sum())})")
+    print("  Note: Last-Modified on archive files can reflect later re-uploads; judge from recent dates.")
+    late = f[f["after_assumption"]].tail(args.rows)
+    if not late.empty:
+        print(late.to_string(index=False))
+    return 0
+
+
 def cmd_quality(args) -> int:
     from aura.pipeline import run_quality
 
@@ -161,6 +226,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     bld = sub.add_parser("build", help="rebuild derived tables").add_subparsers(dest="cmd", required=True)
     bld.add_parser("securities", help="security master from prices").set_defaults(func=cmd_build_securities)
+    bld.add_parser("calendar", help="trading calendar + holiday/missing-data verification").set_defaults(
+        func=cmd_build_calendar)
     m = bld.add_parser("membership", help="point-in-time index membership")
     m.add_argument("--index", default="NIFTY 50")
     m.add_argument("--coverage-start", type=_date, required=True,
@@ -181,6 +248,17 @@ def build_parser() -> argparse.ArgumentParser:
     pr.add_argument("--rows", type=int, default=15)
     pr.add_argument("--csv", help="also write all rows to this CSV file")
     pr.set_defaults(func=cmd_prices)
+
+    ins = sub.add_parser("inspect", help="check files without a database").add_subparsers(dest="cmd", required=True)
+    ib = ins.add_parser("bhavcopy", help="parse bhavcopy zip/csv files and run row-level checks")
+    ib.add_argument("files", nargs="+")
+    ib.add_argument("--show", nargs="+", metavar="SYMBOL", help="print these symbols' rows")
+    ib.set_defaults(func=cmd_inspect_bhavcopy)
+
+    rep = sub.add_parser("report", help="diagnostic reports").add_subparsers(dest="cmd", required=True)
+    pt = rep.add_parser("publication-times", help="actual file publication times vs. the EOD assumption")
+    pt.add_argument("--rows", type=int, default=20)
+    pt.set_defaults(func=cmd_publication_times)
 
     u = sub.add_parser("universe", help="index members on a date")
     u.add_argument("date", type=_date)

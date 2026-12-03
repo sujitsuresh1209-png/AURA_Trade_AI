@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from functools import lru_cache
+from datetime import time
 from pathlib import Path
 
 from pydantic import BaseModel, Field
@@ -36,6 +37,9 @@ class Settings(BaseModel):
         return self.data_dir / "raw"
 
     reports_dir: Path = Field(default=Path("./reports"))
+    # Earliest IST time end-of-day data for a trade date may be used. An assumption to be
+    # checked against real publication times: run `aura report publication-times`.
+    eod_available_time: time = Field(default=time(18, 0))
 
 
 @lru_cache(maxsize=1)
@@ -49,6 +53,8 @@ def get_settings() -> Settings:
         kwargs["data_dir"] = Path(env["AURA_DATA_DIR"])
     if "AURA_REPORTS_DIR" in env:
         kwargs["reports_dir"] = Path(env["AURA_REPORTS_DIR"])
+    if "AURA_EOD_AVAILABLE_TIME" in env:
+        kwargs["eod_available_time"] = time.fromisoformat(env["AURA_EOD_AVAILABLE_TIME"])
     if "AURA_REQUEST_DELAY_SECONDS" in env:
         kwargs["request_delay_seconds"] = float(env["AURA_REQUEST_DELAY_SECONDS"])
     return Settings(**kwargs)

@@ -17,6 +17,7 @@ from aura.calendar import eod_available_at, now_ist, weekdays_between
 from aura.config import Settings
 from aura.data import bhavcopy
 from aura.data.adjust import adjust_prices
+from aura.data.continuity import classify_days
 from aura.data.corporate_actions import parse_nse_export
 from aura.data.http import PoliteClient, sha256_file
 from aura.data.membership import (
@@ -47,12 +48,12 @@ class IngestSummary:
     def __str__(self) -> str:
         return (
             f"{len(self.ok)} day(s) loaded ({self.rows} rows), {len(self.not_found)} with no file "
-            f"(holidays), {len(self.skipped)} already loaded, {len(self.failed)} failed"
+            f"(classified by `aura quality`), {len(self.skipped)} already attempted, {len(self.failed)} failed"
         )
 
 
 def _store_day(conn: psycopg.Connection, settings: Settings, d: date, df: pd.DataFrame, fmt: str,
-               url: str | None, sha: str | None) -> int:
+               url: str | None, sha: str | None, published_at=None) -> int:
     if df.empty:
         raise bhavcopy.BhavcopyFormatError(f"bhavcopy for {d} has no rows")
     dates = set(df["trade_date"])
@@ -62,7 +63,8 @@ def _store_day(conn: psycopg.Connection, settings: Settings, d: date, df: pd.Dat
     n = repo.upsert_prices(conn, kept)
     repo.record_source_file(
         conn, trade_date=d, source="nse_bhavcopy", status="ok", source_format=fmt, url=url,
-        sha256=sha, row_count=len(kept), available_at=eod_available_at(d),
+        sha256=sha, row_count=len(kept), available_at=eod_available_at(d, settings.eod_available_time),
+        published_at=published_at,
     )
     return n
 
@@ -102,7 +104,7 @@ def ingest_bhavcopy_range(
                 continue
             df = bhavcopy.read_zip(outcome.fetch.path)
             summary.rows += _store_day(conn, settings, d, df, outcome.source_format,
-                                       outcome.fetch.url, outcome.fetch.sha256)
+                                       outcome.fetch.url, outcome.fetch.sha256, outcome.fetch.last_modified)
             conn.commit()
             summary.ok.append(d)
             log.info("loaded %s (%s)", d, outcome.source_format)
@@ -110,8 +112,7 @@ def ingest_bhavcopy_range(
             conn.rollback()
             summary.failed.append((d, f"{type(exc).__name__}: {exc}"))
             log.error("failed %s: %s", d, exc)
-    repo.rebuild_calendar(conn)
-    conn.commit()
+    verify_calendar(conn)
     return summary
 
 
@@ -132,9 +133,23 @@ def ingest_bhavcopy_files(conn: psycopg.Connection, settings: Settings, paths: l
         except Exception as exc:
             conn.rollback()
             summary.failed.append((date.min, f"{path.name}: {type(exc).__name__}: {exc}"))
-    repo.rebuild_calendar(conn)
-    conn.commit()
+    verify_calendar(conn)
     return summary
+
+
+def verify_calendar(conn: psycopg.Connection) -> dict[str, int]:
+    """Rebuild the trading calendar, measure price continuity between consecutive sessions
+    and classify every no-file date as a verified holiday, missing data or unverified."""
+    repo.rebuild_calendar(conn)
+    continuity = repo.compute_continuity(conn)
+    repo.replace_continuity(conn, continuity)
+    classes = classify_days(repo.attempted_dates(conn), continuity)
+    repo.set_day_classifications(conn, classes)
+    conn.commit()
+    counts: dict[str, int] = {}
+    for c in classes.values():
+        counts[c] = counts.get(c, 0) + 1
+    return counts
 
 
 def ingest_corporate_actions(conn: psycopg.Connection, path: Path) -> tuple[int, int, int]:
@@ -262,6 +277,7 @@ def run_quality(
         Issue("corporate_action_needs_review", "warning", r.ex_date, r.symbol, f"{r.action_type}: {r.purpose_raw}")
         for r in review.itertuples()
     ]
+    issues += calendar_issues(conn, start, end)
     summary = summarise(issues)
     context = {
         "Date range": f"{start or (calendar[0] if calendar else '-')} to {end or (calendar[-1] if calendar else '-')}",
@@ -274,3 +290,51 @@ def run_quality(
     repo.record_quality_run(conn, issues, start, end, summary, str(md))
     conn.commit()
     return summary, md
+
+
+def calendar_issues(conn: psycopg.Connection, start: date | None = None, end: date | None = None) -> list[Issue]:
+    """Issues about missing sessions and data published later than assumed."""
+    files = repo.load_source_files(conn)
+    if start:
+        files = files[files["trade_date"] >= start]
+    if end:
+        files = files[files["trade_date"] <= end]
+    out: list[Issue] = []
+    for r in files.itertuples():
+        if r.day_classification == "missing_suspected":
+            out.append(Issue("missing_session", "error", r.trade_date, None,
+                             "no file found, but the next session's prev_close shows trading happened"))
+        elif r.day_classification == "unverified":
+            out.append(Issue("unverified_non_trading_day", "warning", r.trade_date, None,
+                             "no file found and no later session yet to verify a holiday"))
+        if r.status == "ok" and r.published_at is not None and r.available_at is not None \
+                and pd.notna(r.published_at) and r.published_at > r.available_at:
+            out.append(Issue("late_publication", "warning", r.trade_date, None,
+                             f"file last modified {pd.Timestamp(r.published_at).tz_convert('Asia/Kolkata'):%Y-%m-%d %H:%M} IST, "
+                             "after the assumed availability time"))
+    # Discontinuities with no attempted date in between: an unattempted session (e.g. a
+    # special weekend session) or a gap in the download range.
+    not_found = set(files.loc[files["status"] == "not_found", "trade_date"])
+    for c in repo.load_continuity(conn):
+        if (start and c.trade_date < start) or (end and c.trade_date > end):
+            continue
+        if c.judgeable and not c.continuous and not any(c.prev_date < d < c.trade_date for d in not_found):
+            out.append(Issue("missing_session", "error", c.trade_date, None,
+                             f"only {c.match_rate:.0%} of prev_close values match closes on {c.prev_date}: "
+                             "a session between them is missing (weekend session or download gap?)"))
+    return out
+
+
+def publication_times(conn: psycopg.Connection, settings: Settings) -> pd.DataFrame:
+    """Server publication time (IST) of each loaded file, vs. the assumed availability time."""
+    f = repo.load_source_files(conn)
+    f = f[(f["status"] == "ok") & f["published_at"].notna()].copy()
+    if f.empty:
+        return f
+    pub = pd.to_datetime(f["published_at"], utc=True).dt.tz_convert("Asia/Kolkata")
+    f["published_ist"] = pub.dt.strftime("%Y-%m-%d %H:%M")
+    f["same_day"] = pub.dt.date == f["trade_date"]
+    f["minutes_after_midnight"] = pub.dt.hour * 60 + pub.dt.minute
+    assumed = settings.eod_available_time.hour * 60 + settings.eod_available_time.minute
+    f["after_assumption"] = (~f["same_day"]) | (f["minutes_after_midnight"] > assumed)
+    return f[["trade_date", "published_ist", "same_day", "minutes_after_midnight", "after_assumption"]]

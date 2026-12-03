@@ -8,6 +8,7 @@ import pandas as pd
 import psycopg
 
 from aura.data.bhavcopy import CANONICAL_COLUMNS
+from aura.data.continuity import PRICE_TOLERANCE, Continuity
 from aura.data.corporate_actions import CorporateAction
 from aura.data.membership import ChangeEvent, Interval
 from aura.data.validation import Issue
@@ -40,17 +41,21 @@ def record_source_file(
     sha256: str | None = None,
     row_count: int | None = None,
     available_at: datetime | None = None,
+    published_at: datetime | None = None,
 ) -> None:
     conn.execute(
         """
-        INSERT INTO source_files (trade_date, source, status, source_format, url, sha256, row_count, available_at)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        INSERT INTO source_files (trade_date, source, status, source_format, url, sha256, row_count,
+                                  available_at, published_at)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (source, trade_date) DO UPDATE SET
             status = EXCLUDED.status, source_format = EXCLUDED.source_format, url = EXCLUDED.url,
             sha256 = EXCLUDED.sha256, row_count = EXCLUDED.row_count,
-            available_at = EXCLUDED.available_at, ingested_at = now()
+            available_at = EXCLUDED.available_at,
+            published_at = coalesce(EXCLUDED.published_at, source_files.published_at),
+            day_classification = NULL, ingested_at = now()
         """,
-        (trade_date, source, status, source_format, url, sha256, row_count, available_at),
+        (trade_date, source, status, source_format, url, sha256, row_count, available_at, published_at),
     )
 
 
@@ -128,6 +133,61 @@ def load_calendar(conn: psycopg.Connection, exchange: str = "NSE") -> list[date]
         "SELECT trade_date FROM trading_calendar WHERE exchange = %s ORDER BY trade_date", (exchange,)
     ).fetchall()
     return [r[0] for r in rows]
+
+
+def compute_continuity(conn: psycopg.Connection, tolerance: float = PRICE_TOLERANCE) -> list[Continuity]:
+    """SQL version of ``aura.data.continuity.compute_continuity`` over the trading calendar."""
+    rows = conn.execute(
+        """
+        WITH days AS (
+            SELECT trade_date, lag(trade_date) OVER (ORDER BY trade_date) AS prev_date
+            FROM trading_calendar WHERE exchange = 'NSE'
+        )
+        SELECT d.prev_date, d.trade_date, count(*) AS compared,
+               count(*) FILTER (WHERE abs(c.prev_close / p.close - 1) <= %s) AS matched
+        FROM days d
+        JOIN eod_prices_raw c ON c.trade_date = d.trade_date AND c.series = 'EQ'
+        JOIN eod_prices_raw p ON p.trade_date = d.prev_date AND p.symbol = c.symbol AND p.series = 'EQ'
+        WHERE d.prev_date IS NOT NULL AND p.close > 0 AND c.prev_close IS NOT NULL
+        GROUP BY d.prev_date, d.trade_date
+        ORDER BY d.trade_date
+        """,
+        (tolerance,),
+    ).fetchall()
+    return [Continuity(r[0], r[1], int(r[2]), int(r[3])) for r in rows]
+
+
+def replace_continuity(conn: psycopg.Connection, items: list[Continuity]) -> None:
+    conn.execute("DELETE FROM session_continuity")
+    with conn.cursor() as cur:
+        cur.executemany(
+            """INSERT INTO session_continuity (trade_date, prev_date, compared, matched, match_rate)
+               VALUES (%s, %s, %s, %s, %s)""",
+            [(c.trade_date, c.prev_date, c.compared, c.matched, c.match_rate) for c in items],
+        )
+
+
+def load_continuity(conn: psycopg.Connection) -> list[Continuity]:
+    rows = conn.execute(
+        "SELECT prev_date, trade_date, compared, matched FROM session_continuity ORDER BY trade_date"
+    ).fetchall()
+    return [Continuity(*r) for r in rows]
+
+
+def set_day_classifications(conn: psycopg.Connection, classes: dict[date, str], source: str = "nse_bhavcopy") -> None:
+    with conn.cursor() as cur:
+        cur.executemany(
+            "UPDATE source_files SET day_classification = %s WHERE source = %s AND trade_date = %s",
+            [(c, source, d) for d, c in classes.items()],
+        )
+
+
+def load_source_files(conn: psycopg.Connection, source: str = "nse_bhavcopy") -> pd.DataFrame:
+    cols = ["trade_date", "status", "day_classification", "available_at", "published_at"]
+    rows = conn.execute(
+        f"SELECT {', '.join(cols)} FROM source_files WHERE source = %s ORDER BY trade_date", (source,)
+    ).fetchall()
+    return pd.DataFrame(rows, columns=cols)
 
 
 # --- security master ---------------------------------------------------------------------

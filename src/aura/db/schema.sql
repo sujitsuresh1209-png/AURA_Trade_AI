@@ -7,7 +7,8 @@ CREATE TABLE IF NOT EXISTS schema_version (
     applied_at  timestamptz NOT NULL DEFAULT now()
 );
 
--- One row per date we attempted to download. status='not_found' on a weekday = holiday.
+-- One row per date we attempted to download. status is the raw download outcome only;
+-- whether a not_found date was a holiday is decided separately (day_classification).
 CREATE TABLE IF NOT EXISTS source_files (
     trade_date     date        NOT NULL,
     source         text        NOT NULL,            -- e.g. 'nse_bhavcopy'

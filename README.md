@@ -16,7 +16,7 @@ strategy on untouched out-of-sample data after realistic costs. See
 | Capability | Module |
 |---|---|
 | Download NSE bhavcopies in both formats (legacy until July 2024, UDiFF after). Downloads are rate-limited, cached and resumable | `aura.data.bhavcopy`, `aura.data.http` |
-| Trading calendar derived from the days NSE actually published data | `aura.calendar` |
+| Trading calendar derived from the days NSE actually published data. A missing file is never assumed to be a holiday: price continuity (`PREVCLOSE`) verifies each gap | `aura.calendar`, `aura.data.continuity` |
 | One stable `security_id` per company across symbol renames and ISIN changes | `aura.data.securities` |
 | Corporate-action parsing (splits, bonuses, consolidations, rights, dividends, demergers) | `aura.data.corporate_actions` |
 | Raw prices stored untouched. Split-adjusted and total-return series computed on read. Already-adjusted input is refused | `aura.data.adjust` |
@@ -105,6 +105,23 @@ found:
 aura quality
 ```
 
+## Verifying the data
+
+- **Check files without a database.** `aura inspect bhavcopy FILE...` parses the files and
+  runs row-level checks.
+- **Check the trading calendar.** `aura build calendar` classifies every date that had no
+  file as `holiday_verified`, `missing_suspected` or `unverified`. It runs automatically
+  after every ingest.
+- **Check the availability assumption.** `aura report publication-times` compares the
+  server's publication time against the assumed end-of-day availability time (18:00 IST by
+  default; set it with `AURA_EOD_AVAILABLE_TIME`).
+
+The step-by-step checklist for validating Phase 1 against real NSE data is in
+[docs/PHASE1_VERIFICATION.md](docs/PHASE1_VERIFICATION.md).
+
+Schema changes ship as numbered migrations in `src/aura/db/migrations/`. Running
+`aura db init` again applies any new ones and keeps your data.
+
 ## Using the data
 
 ```bash
@@ -152,7 +169,11 @@ GitHub Actions runs both on every push.
 ## Known limitations and assumptions
 
 - **The end-of-day data cut-off is an assumption.** EOD data counts as known from 18:00 IST
-  on the trade date. Backtests must act on it no earlier than the next session.
+  on the trade date. It's configurable and checked against server timestamps. Backtests
+  must act on it no earlier than the next session.
+- **Quality checks are memory-hungry on long histories.** `aura quality` loads the selected
+  range into memory. For the full history, run it a few years at a time with
+  `--start`/`--end`.
 - **NSE changed the bhavcopy format in July 2024.** The parser detects the format from the
   file header, and the downloader tries both URLs.
 - **NIFTY 50 history before your `--coverage-start` is unknown.** Queries for earlier dates

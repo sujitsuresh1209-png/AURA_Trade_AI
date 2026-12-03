@@ -35,6 +35,9 @@ def _rows_for(d: date) -> list[dict]:
     rows.append(dict(symbol=sym, series="EQ", isin="INEXYZ01011", close=500 + i))
     # DEF: bonus 1:1 halves the price from 10 July
     rows.append(dict(symbol="DEF", series="EQ", isin="INEDEF01012", close=(800 + 2 * i) / (2 if d >= date(2024, 7, 10) else 1)))
+    # Filler stocks, so price-continuity checks have enough stocks to judge a day
+    for k in range(20):
+        rows.append(dict(symbol=f"FILL{k:02d}", series="EQ", isin=f"INEF{k:02d}000001", close=100 + k + 0.25 * i))
     # A bond series that the default series filter must drop
     rows.append(dict(symbol="GOI2033", series="GS", isin="IN0020230001", close=99.5))
 
