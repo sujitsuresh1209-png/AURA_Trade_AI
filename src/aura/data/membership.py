@@ -176,3 +176,86 @@ class Membership:
 
     def was_member(self, key: object, on: date) -> bool:
         return key in self.members_on(on)
+
+
+@dataclass(frozen=True)
+class SizeException:
+    """An officially announced period in which the index has a non-standard member count
+    (e.g. 51 while a demerged entity is temporarily included)."""
+
+    index_name: str
+    start_date: date  # inclusive
+    end_date: date  # exclusive
+    size: int
+    source: str
+
+
+@dataclass(frozen=True)
+class SizePeriod:
+    start_date: date  # inclusive
+    end_date: date | None  # exclusive; None = up to and including as_of
+    size: int
+    expected: int
+    explained_by: str | None  # source of the matching exception, if any
+
+    @property
+    def ok(self) -> bool:
+        return self.size == self.expected or self.explained_by is not None
+
+
+def read_size_exceptions(source: Path | str) -> list[SizeException]:
+    """CSV columns: index_name, start_date, end_date (exclusive), size, source."""
+    text = source.read_text(encoding="utf-8-sig") if isinstance(source, Path) else source
+    df = pd.read_csv(io.StringIO(text), dtype=str, keep_default_na=False, comment="#")
+    df.columns = [c.strip().lower() for c in df.columns]
+    return [
+        SizeException(r.index_name.strip(), date.fromisoformat(r.start_date.strip()),
+                      date.fromisoformat(r.end_date.strip()), int(r.size), r.source.strip())
+        for r in df.itertuples()
+    ]
+
+
+def size_periods(
+    membership: Membership, expected_size: int, exceptions: Iterable[SizeException] = ()
+) -> list[SizePeriod]:
+    """Member count for every period between composition changes, each checked against
+    the expected size or an officially announced exception covering the whole period."""
+    bounds = {membership.coverage_start}
+    for i in membership.intervals:
+        bounds.add(i.start_date)
+        if i.end_date is not None:
+            bounds.add(i.end_date)
+    starts = sorted(b for b in bounds if membership.coverage_start <= b <= membership.as_of)
+    exc = [e for e in exceptions if e.index_name == membership.intervals[0].index_name] if membership.intervals else []
+    out = []
+    for k, start in enumerate(starts):
+        end = starts[k + 1] if k + 1 < len(starts) else None
+        n = len(membership.members_on(start))
+        explained = None
+        if n != expected_size:
+            for e in exc:
+                if e.size == n and e.start_date <= start and end is not None and end <= e.end_date:
+                    explained = e.source
+                    break
+        out.append(SizePeriod(start, end, n, expected_size, explained))
+    return out
+
+
+def assert_universe_verified(
+    membership: Membership, start: date, end: date, expected_size: int,
+    exceptions: Iterable[SizeException] = (),
+) -> None:
+    """Gate for any backtest over ``start..end``: every date must lie inside the verified
+    membership window, and every period overlapping the range must have the expected size
+    or an officially explained exception. Raises MembershipError otherwise."""
+    if start > end:
+        raise MembershipError(f"start {start} is after end {end}")
+    membership._check(start)
+    membership._check(end)
+    bad = [
+        p for p in size_periods(membership, expected_size, exceptions)
+        if not p.ok and p.start_date <= end and (p.end_date is None or p.end_date > start)
+    ]
+    if bad:
+        detail = "; ".join(f"{p.start_date}..{p.end_date or membership.as_of}: {p.size} members" for p in bad)
+        raise MembershipError(f"unexplained membership size in requested range: {detail}")

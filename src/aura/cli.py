@@ -111,10 +111,19 @@ def cmd_build_membership(args) -> int:
     print(f"  Verified window: {coverage_start} to {as_of} (snapshot date); dates outside it are refused")
     print(f"  Change events used: {events}; membership intervals: {len(intervals)}; "
           f"distinct stocks: {len({i.key for i in intervals})}")
-    print(f"  Warnings: {len(warnings)}")
-    for w in warnings:
-        print(f"  WARNING {w}")
-    return 0
+    from aura.data.membership import Membership, read_size_exceptions, size_periods
+
+    exc_path = Path(args.exceptions)
+    exceptions = read_size_exceptions(exc_path) if exc_path.is_file() else []
+    periods = size_periods(Membership(intervals, coverage_start, as_of), args.expected_size, exceptions)
+    unexplained = [p for p in periods if not p.ok]
+    print(f"  Size warnings: {len(warnings)} "
+          f"({len(warnings) - len(unexplained)} explained by official announcements, {len(unexplained)} unexplained)")
+    for p in periods:
+        if p.size != args.expected_size:
+            tag = f"EXPLAINED by {p.explained_by}" if p.ok else "UNEXPLAINED"
+            print(f"  {p.start_date} .. {p.end_date or as_of}: {p.size} members  {tag}")
+    return 1 if unexplained else 0
 
 
 def cmd_build_calendar(args) -> int:
@@ -207,6 +216,19 @@ def cmd_prices(args) -> int:
     return 0
 
 
+def cmd_check_universe(args) -> int:
+    from aura.pipeline import check_universe
+
+    with _connect() as conn:
+        periods = check_universe(conn, args.index, args.start, args.end, args.expected_size,
+                                 Path(args.exceptions))
+    print(f"{args.index} membership verified for {args.start} to {args.end}: {len(periods)} period(s)")
+    for p in periods:
+        note = f"  explained: {p.explained_by}" if p.explained_by else ""
+        print(f"  {p.start_date} .. {p.end_date or 'snapshot'}: {p.size} members{note}")
+    return 0
+
+
 def cmd_universe(args) -> int:
     from aura.pipeline import universe
 
@@ -257,6 +279,8 @@ def build_parser() -> argparse.ArgumentParser:
     m.add_argument("--coverage-start", type=_date, required=True,
                    help="earliest date from which your change list is complete")
     m.add_argument("--expected-size", type=int, default=50)
+    m.add_argument("--exceptions", default="reference/nifty50_size_exceptions.csv",
+                   help="officially announced non-standard size periods (CSV)")
     m.set_defaults(func=cmd_build_membership)
 
     q = sub.add_parser("quality", help="data quality checks and report")
@@ -283,6 +307,16 @@ def build_parser() -> argparse.ArgumentParser:
     pt = rep.add_parser("publication-times", help="actual file publication times vs. the EOD assumption")
     pt.add_argument("--rows", type=int, default=20)
     pt.set_defaults(func=cmd_publication_times)
+
+    chk = sub.add_parser("check", help="gates that must pass before a backtest").add_subparsers(
+        dest="cmd", required=True)
+    cu = chk.add_parser("universe", help="verified membership coverage for a date range")
+    cu.add_argument("--start", type=_date, required=True)
+    cu.add_argument("--end", type=_date, required=True)
+    cu.add_argument("--index", default="NIFTY 50")
+    cu.add_argument("--expected-size", type=int, default=50)
+    cu.add_argument("--exceptions", default="reference/nifty50_size_exceptions.csv")
+    cu.set_defaults(func=cmd_check_universe)
 
     u = sub.add_parser("universe", help="index members on a date")
     u.add_argument("date", type=_date)

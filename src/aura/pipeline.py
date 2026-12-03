@@ -241,6 +241,31 @@ def rebuild_membership(
     return warnings
 
 
+DEFAULT_SIZE_EXCEPTIONS = Path("reference/nifty50_size_exceptions.csv")
+
+
+def load_membership_object(conn: psycopg.Connection, index_name: str) -> Membership:
+    loaded = repo.load_membership(conn, index_name)
+    if loaded is None:
+        raise MembershipError(f"membership for {index_name} not built yet")
+    return Membership(*loaded)
+
+
+def check_universe(
+    conn: psycopg.Connection, index_name: str, start: date, end: date, expected_size: int = 50,
+    exceptions_path: Path = DEFAULT_SIZE_EXCEPTIONS,
+) -> list:
+    """Run the backtest membership gate for ``start..end``; returns the size periods checked.
+    Raises MembershipError when the range is not fully verified."""
+    from aura.data.membership import assert_universe_verified, read_size_exceptions, size_periods
+
+    m = load_membership_object(conn, index_name)
+    exceptions = read_size_exceptions(exceptions_path) if exceptions_path.is_file() else []
+    assert_universe_verified(m, start, end, expected_size, exceptions)
+    return [p for p in size_periods(m, expected_size, exceptions)
+            if p.start_date <= end and (p.end_date is None or p.end_date > start)]
+
+
 def universe(conn: psycopg.Connection, index_name: str, on: date) -> pd.DataFrame:
     """Members of ``index_name`` on ``on``, with the symbol each traded under that day."""
     loaded = repo.load_membership(conn, index_name)

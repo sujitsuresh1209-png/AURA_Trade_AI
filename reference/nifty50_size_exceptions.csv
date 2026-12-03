@@ -1,0 +1,7 @@
+# Officially announced periods in which NIFTY 50 does not have 50 members.
+# end_date is exclusive (first session back to 50). Every row must cite NSE Indices releases.
+index_name,start_date,end_date,size,source
+NIFTY 50,2023-07-20,2023-09-07,51,ind_prs17072023.pdf + ind_prs05092023.pdf: Jio Financial Services (Reliance demerger) included then excluded
+NIFTY 50,2025-01-06,2025-02-10,51,ind_prs30122024.pdf + ind_prs06022025_1.pdf: ITC Hotels (DUMMYITC; ITC demerger) included then excluded
+NIFTY 50,2025-10-14,2025-11-17,51,ind_prs07102025.pdf + ind_prs13112025.pdf: TML Commercial Vehicles (DUMMYTATAM/TMCV; Tata Motors demerger) included then excluded
+NIFTY 50,2025-12-05,2026-02-24,51,ind_prs28112025.pdf + ind_prs20022026_1.pdf: Kwality Wall's (DUMMYHDLVR/KWIL; HUL demerger) included then excluded
