@@ -80,7 +80,16 @@ Build the security master after every price load:
 aura build securities
 ```
 
-Load corporate actions. Get the CSV from NSE as described in
+Load corporate actions from NSE's official daily book-closure files. These are downloaded
+from the NSE archive and cached; re-running rebuilds the actions from all cached files:
+
+```bash
+aura ingest corporate-actions-archive --start 2022-12-01 --end 2026-12-03
+```
+
+The book-closure files miss some actions (see
+[docs/PHASE1_VERIFICATION.md](docs/PHASE1_VERIFICATION.md)), so also load NSE's
+corporate-actions export, downloaded in a browser as described in
 [reference/README.md](reference/README.md):
 
 ```bash
@@ -178,8 +187,12 @@ GitHub Actions runs both on every push.
   file header, and the downloader tries both URLs.
 - **NIFTY 50 history before your `--coverage-start` is unknown.** Queries for earlier dates
   raise an error instead of silently using today's members.
-- **Some corporate actions need review.** Demergers and schemes of arrangement are flagged
-  for manual review. Where possible, the price adjustment falls back to the ratio implied
-  by the exchange's own adjusted previous close.
+- **Some corporate actions need review.** Mergers, capital reductions and withdrawn
+  listings are flagged for manual review. NSE's bhavcopy does not adjust PREVCLOSE for
+  corporate actions, so parsed ratios are checked against the raw price move. Demergers use
+  the Special Pre-Open Session price and rights use TERP.
+- **NSE's book-closure files are not a complete record.** `aura quality` reports a
+  `probable_unrecorded_action` error for any fall of more than 40% with no recorded action.
+  Supply the missing action from NSE's corporate-actions export.
 - **This project is not investment advice.** No live trading exists. Phase 9 needs
   separate regulatory and broker onboarding.

@@ -27,7 +27,8 @@ development. Live trading is a separate approval milestone (Phase 9).
 ## Cross-cutting requirements
 
 - **A. Point-in-time integrity.** Every record carries when it became knowable
-  (`source_files.available_at`; EOD data is usable from 18:00 IST on the trade date).
+  (`source_files.available_at`; EOD data is usable from 23:59 IST on the trade date, set
+  from real NSE publication times that ran as late as 23:34 IST).
 - **B. Indian cost engine (Phase 2).** Brokerage, STT, exchange transaction charges, SEBI
   fees, stamp duty, GST, DP charges, configurable by broker and effective date.
 - **C. Corporate actions.** Raw prices stored untouched; adjusted series computed on read;
@@ -72,14 +73,16 @@ know whether it was in NIFTY 50 on that date, and account for corporate actions.
 **Validated** means checked against real NSE data. See
 [PHASE1_VERIFICATION.md](PHASE1_VERIFICATION.md).
 
-| Component | Implemented | Validated on real data |
+| Component | Implemented | Validated on real data (2023-01-01 to 2026-12-03) |
 |---|---|---|
-| `aura` package, CLI, PostgreSQL schema + migrations | yes | pending |
-| Bhavcopy downloader and parser (legacy + UDiFF) | yes | **pending: formats written from documentation, tested on synthetic files** |
-| Holiday vs. missing-data verification (price continuity) | yes | pending |
-| EOD availability time (configurable, checked via Last-Modified) | yes | pending: 18:00 IST is an assumption |
-| Security master across renames and ISIN changes | yes | pending |
-| Corporate actions parser and adjustment | yes | **pending: NSE export columns and wording to confirm** |
-| Point-in-time NIFTY 50 membership | yes | blocked on compiling the change history |
-| Validation checks and quality reports | yes | pending |
-| Tests | 58 passing, 90 % line coverage | n/a |
+| `aura` package, CLI, PostgreSQL schema + migrations | yes | PASS |
+| Bhavcopy downloader and parser (legacy + UDiFF) | yes | PASS: 972 files, 0 mismatches vs NSE's separate price file |
+| Holiday vs. missing-data verification (price continuity) | yes | PASS: 66 holidays verified, 7 special weekend sessions found; thresholds unchanged |
+| EOD availability time (configurable, checked via Last-Modified) | yes | PASS: default moved from 18:00 to 23:59 IST on the evidence |
+| Security master across renames and ISIN changes | yes | PASS |
+| Corporate actions: parsing, ex-dates, split/bonus adjustment | yes | PASS after fixes: 384 splits and bonuses agree with prices |
+| Corporate actions: rights, demergers | yes | NOT VERIFIED: method implemented, few cases checkable |
+| Corporate actions: completeness | yes | **FAIL: 24 probable actions missing from NSE's Bc files, incl. SHRIRAMFIN (NIFTY 50)** |
+| Point-in-time NIFTY 50 membership | yes | PASS: 2023-01-01 to 2026-12-03, 4 size periods all officially explained |
+| Backtest membership gate | yes | PASS |
+| Validation checks and quality reports | yes | PASS: the checks behaved correctly; the data fails on the missing actions |
