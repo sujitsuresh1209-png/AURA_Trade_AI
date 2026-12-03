@@ -90,9 +90,17 @@ def cmd_build_securities(args) -> int:
 def cmd_build_membership(args) -> int:
     from aura.pipeline import rebuild_membership
 
+    from aura.db import repository as repo
+
     with _connect() as conn:
         warnings = rebuild_membership(conn, args.index, args.coverage_start, args.expected_size)
-    print(f"Membership rebuilt for {args.index} from {args.coverage_start}.")
+        intervals, coverage_start, as_of = repo.load_membership(conn, args.index)
+        events = len(repo.load_change_events(conn, args.index))
+    print(f"Membership rebuilt for {args.index}")
+    print(f"  Verified window: {coverage_start} to {as_of} (snapshot date); dates outside it are refused")
+    print(f"  Change events used: {events}; membership intervals: {len(intervals)}; "
+          f"distinct stocks: {len({i.key for i in intervals})}")
+    print(f"  Warnings: {len(warnings)}")
     for w in warnings:
         print(f"  WARNING {w}")
     return 0

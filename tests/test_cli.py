@@ -58,6 +58,7 @@ def test_full_cli_flow(db_url, files, monkeypatch, capsys):
         out = capsys.readouterr().out
         assert "Applied migration 0002_day_verification.sql" in out
         assert "ABC, RELIANCE, XYZ" in out
+        assert "Verified window: 2024-07-01 to 2024-07-12" in out and "Warnings: 1" in out
         assert "PASSED" in out
         assert (files / "abc.csv").is_file()
         # Expected failures return non-zero with a readable message, not a traceback.

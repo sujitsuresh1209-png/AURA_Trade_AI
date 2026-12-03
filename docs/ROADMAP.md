@@ -37,6 +37,22 @@ development. Live trading is a separate approval milestone (Phase 9).
 - **E. Internal paper broker (Phase 8).** Simulates fills, gaps, slippage, costs and
   rejections; no dependence on a broker's paper trading.
 
+## Phase 1 acceptance (agreed)
+
+Passing automated tests is necessary but not sufficient. Phase 1 closes only when the
+pipeline has run on genuine NSE data and its quality checks behaved correctly, judged from:
+
+1. `aura inspect bhavcopy` on genuine legacy and UDiFF files
+2. `aura report publication-times`
+3. the full `aura quality` report
+4. `aura build membership` output, including the verified date window and every warning
+
+Decisions deferred until real data is seen: the `PREVCLOSE` continuity thresholds (90 %
+of at least 20 stocks) and whether to restrict that check to liquid stocks.
+
+**Phase 2 gate:** a backtest must refuse to run if any date in its range falls outside
+the verified membership window, or if the membership build has unexplained warnings.
+
 ## Initial risk limits (simulation; to be tested, not assumed)
 
 | Parameter | Setting |
