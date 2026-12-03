@@ -65,6 +65,17 @@ def cmd_ingest_actions(args) -> int:
     return 0
 
 
+def cmd_ingest_actions_archive(args) -> int:
+    from aura.pipeline import ingest_corporate_actions_archive
+
+    with _connect() as conn:
+        files, parsed, inserted, review = ingest_corporate_actions_archive(
+            conn, get_settings(), args.start, args.end)
+    print(f"{files} NSE book-closure files read: {parsed} equity actions parsed, {inserted} new, "
+          f"{review} need manual review (listed in the data quality report).")
+    return 0
+
+
 def cmd_ingest_index(args) -> int:
     from aura.pipeline import load_index_inputs
 
@@ -225,6 +236,11 @@ def build_parser() -> argparse.ArgumentParser:
     a = ing.add_parser("corporate-actions", help="NSE corporate actions CSV export")
     a.add_argument("file")
     a.set_defaults(func=cmd_ingest_actions)
+    aa = ing.add_parser("corporate-actions-archive",
+                        help="corporate actions from NSE's daily book-closure files (official archive)")
+    aa.add_argument("--start", type=_date, required=True)
+    aa.add_argument("--end", type=_date, required=True)
+    aa.set_defaults(func=cmd_ingest_actions_archive)
     ix = ing.add_parser("index", help="index constituent snapshot and/or change events")
     ix.add_argument("--index", default="NIFTY 50")
     ix.add_argument("--snapshot", help="constituent list CSV (e.g. ind_nifty50list.csv)")

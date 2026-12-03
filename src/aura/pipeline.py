@@ -161,6 +161,45 @@ def ingest_corporate_actions(conn: psycopg.Connection, path: Path) -> tuple[int,
     return len(actions), inserted, review
 
 
+def ingest_corporate_actions_archive(
+    conn: psycopg.Connection, settings: Settings, start: date, end: date, client: PoliteClient | None = None,
+) -> tuple[int, int, int, int]:
+    """Corporate actions from NSE's daily book-closure files (official archive) for every
+    weekday in ``start..end``. Returns (files read, actions parsed, newly inserted, needing review)."""
+    from aura.data import nse_pr
+
+    client = client or PoliteClient(
+        settings.request_delay_seconds, settings.request_timeout_seconds, settings.max_retries
+    )
+    files = parsed = inserted = review = 0
+    for d in weekdays_between(start, end):
+        path = nse_pr.fetch_bc(client, settings.raw_dir, d)
+        if path is None:
+            continue
+        files += 1
+        actions = nse_pr.actions_from_bc(nse_pr.read_bc(path), d)
+        parsed += len(actions)
+        review += sum(a.parse_status == "needs_review" for a in actions)
+        inserted += repo.insert_corporate_actions(conn, actions)
+        conn.commit()
+    return files, parsed, inserted, review
+
+
+# Share-count actions the adjuster can resolve. Only these explain an exchange-adjusted
+# PREVCLOSE; an unparsed "other" (merger, capital reduction, ...) must not silence the warning.
+_RESOLVABLE = {"split", "bonus", "consolidation"}
+_FALLBACK_RESOLVABLE = {"rights", "demerger"}  # adjusted via the exchange-implied ratio
+
+
+def explained_action_dates(actions: pd.DataFrame) -> set:
+    if actions.empty:
+        return set()
+    ok = (actions["action_type"].isin(_RESOLVABLE) & (actions["parse_status"] == "parsed")) | \
+        actions["action_type"].isin(_FALLBACK_RESOLVABLE)
+    a = actions[ok]
+    return set(zip(a["symbol"], a["ex_date"]))
+
+
 def rebuild_securities(conn: psycopg.Connection) -> int:
     master = build_security_master_from_spans(repo.price_listing_spans(conn))
     n = repo.replace_security_listings(conn, master)
@@ -267,10 +306,7 @@ def run_quality(
     prices = repo.load_prices(conn, start, end)
     calendar = [d for d in repo.load_calendar(conn) if (not start or d >= start) and (not end or d <= end)]
     actions = repo.load_corporate_actions(conn)
-    known = set()
-    if not actions.empty:
-        sc = actions[actions["action_type"] != "dividend"]
-        known = set(zip(sc["symbol"], sc["ex_date"]))
+    known = explained_action_dates(actions)
     issues = validate_prices(prices, calendar, known)
     review = actions[actions["parse_status"] == "needs_review"] if not actions.empty else actions
     issues += [

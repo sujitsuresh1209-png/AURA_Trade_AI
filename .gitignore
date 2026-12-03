@@ -10,11 +10,11 @@ venv/
 .env
 
 # Data, models, logs and generated reports never go in git
-data/
-models/
-logs/
-reports/
-mlruns/
+/data/
+/models/
+/logs/
+/reports/
+/mlruns/
 
 # Editors / OS
 .vscode/

@@ -1,7 +1,37 @@
 # NIFTY 50 inclusions/exclusions, one row per stock per change.
-# Fill this from official NSE Indices press releases ONLY. Do not guess.
+# Transcribed from official NSE Indices press releases (www.niftyindices.com/Press_Release/<file>).
 # effective_date = first trading session with the new composition (YYYY-MM-DD).
-# symbol = the NSE symbol as written at that time. change = ADD or REMOVE.
-# source = press release title/date or URL, so every row can be audited.
-# The list must be complete from your chosen --coverage-start up to the snapshot date.
+# symbol = NSE symbol as written in the release. change = ADD or REMOVE.
+# Complete from 2023-01-01 (coverage start) to the constituent snapshot of 2026-12-03.
+# Semi-annual reviews with no NIFTY 50 change: ind_prs17022023_1.pdf (Mar 2023),
+# ind_prs17082023.pdf (Sep 2023), ind_prs23022026.pdf (Mar 2026).
+# Demerger rows: NSE Indices temporarily includes a spun-off entity (sometimes under a dummy
+# symbol) from the parent's ex-date until its exclusion; the index then has 51 members.
+# Those rows use the symbol the entity later listed under, as named in the exclusion release.
 index_name,effective_date,symbol,change,source
+NIFTY 50,2023-07-13,HDFC,REMOVE,ind_prs04072023.pdf Replacement in indices w.e.f. July 13 2023
+NIFTY 50,2023-07-13,LTIM,ADD,ind_prs04072023.pdf Replacement in indices w.e.f. July 13 2023
+NIFTY 50,2023-07-20,JIOFIN,ADD,ind_prs17072023.pdf demerger of Reliance financial services (spun-off entity included)
+NIFTY 50,2023-09-07,JIOFIN,REMOVE,ind_prs05092023.pdf Exclusion of Jio Financial Services w.e.f. September 7 2023
+NIFTY 50,2024-03-28,UPL,REMOVE,ind_prs28022024.pdf semi-annual review w.e.f. March 28 2024
+NIFTY 50,2024-03-28,SHRIRAMFIN,ADD,ind_prs28022024.pdf semi-annual review w.e.f. March 28 2024
+NIFTY 50,2024-09-30,DIVISLAB,REMOVE,ind_prs23082024.pdf semi-annual review w.e.f. September 30 2024
+NIFTY 50,2024-09-30,LTIM,REMOVE,ind_prs23082024.pdf semi-annual review w.e.f. September 30 2024
+NIFTY 50,2024-09-30,BEL,ADD,ind_prs23082024.pdf semi-annual review w.e.f. September 30 2024
+NIFTY 50,2024-09-30,TRENT,ADD,ind_prs23082024.pdf semi-annual review w.e.f. September 30 2024
+NIFTY 50,2025-01-06,ITCHOTELS,ADD,ind_prs30122024.pdf demerger of ITC hotels business (DUMMYITC included)
+NIFTY 50,2025-02-10,ITCHOTELS,REMOVE,ind_prs06022025_1.pdf Exclusion of ITC Hotels w.e.f. February 10 2025
+NIFTY 50,2025-03-28,BPCL,REMOVE,ind_prs21022025.pdf semi-annual review w.e.f. March 28 2025
+NIFTY 50,2025-03-28,BRITANNIA,REMOVE,ind_prs21022025.pdf semi-annual review w.e.f. March 28 2025
+NIFTY 50,2025-03-28,JIOFIN,ADD,ind_prs21022025.pdf semi-annual review w.e.f. March 28 2025
+NIFTY 50,2025-03-28,ZOMATO,ADD,ind_prs21022025.pdf semi-annual review w.e.f. March 28 2025
+NIFTY 50,2025-09-30,HEROMOTOCO,REMOVE,ind_prs22082025.pdf semi-annual review w.e.f. September 30 2025
+NIFTY 50,2025-09-30,INDUSINDBK,REMOVE,ind_prs22082025.pdf semi-annual review w.e.f. September 30 2025
+NIFTY 50,2025-09-30,INDIGO,ADD,ind_prs22082025.pdf semi-annual review w.e.f. September 30 2025
+NIFTY 50,2025-09-30,MAXHEALTH,ADD,ind_prs22082025.pdf semi-annual review w.e.f. September 30 2025
+NIFTY 50,2025-10-14,TMCV,ADD,ind_prs07102025.pdf demerger of Tata Motors CV business (DUMMYTATAM included)
+NIFTY 50,2025-11-17,TMCV,REMOVE,ind_prs13112025.pdf Exclusion of Tata Motors Ltd (TMCV) w.e.f. November 17 2025
+NIFTY 50,2025-12-05,KWIL,ADD,ind_prs28112025.pdf demerger of HUL ice cream business (DUMMYHDLVR included)
+NIFTY 50,2026-02-24,KWIL,REMOVE,ind_prs20022026_1.pdf Exclusion of Kwality Wall's (KWIL) w.e.f. February 24 2026
+NIFTY 50,2026-09-30,WIPRO,REMOVE,ind_prs10082026.pdf semi-annual review w.e.f. September 30 2026
+NIFTY 50,2026-09-30,BSE,ADD,ind_prs10082026.pdf semi-annual review w.e.f. September 30 2026

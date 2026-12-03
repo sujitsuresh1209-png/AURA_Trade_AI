@@ -232,17 +232,19 @@ def insert_corporate_actions(conn: psycopg.Connection, actions: list[CorporateAc
                 f"""
                 INSERT INTO corporate_actions ({', '.join(cols)})
                 VALUES ({', '.join(['%s'] * len(cols))})
-                ON CONFLICT (symbol, series, ex_date, action_type, purpose_raw) DO NOTHING
+                ON CONFLICT (symbol, series, ex_date, action_type, purpose_raw) DO UPDATE SET
+                    known_by = LEAST(corporate_actions.known_by, EXCLUDED.known_by)
+                RETURNING (xmax = 0) AS inserted
                 """,
                 [d[c] for c in cols],
             )
-            inserted += cur.rowcount
+            inserted += bool(cur.fetchone()[0])
     return inserted
 
 
 def load_corporate_actions(conn: psycopg.Connection, symbols: list[str] | None = None) -> pd.DataFrame:
     cols = ["symbol", "series", "ex_date", "record_date", "action_type", "purpose_raw", "price_ratio",
-            "ratio_num", "ratio_den", "cash_amount", "face_value", "parse_status"]
+            "ratio_num", "ratio_den", "cash_amount", "face_value", "parse_status", "known_by"]
     sql = f"SELECT {', '.join(cols)} FROM corporate_actions"
     params: list = []
     if symbols is not None:

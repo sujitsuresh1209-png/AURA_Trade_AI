@@ -241,6 +241,7 @@ def test_migration_upgrades_a_version_1_database(db_url):
         c.commit()
         assert current_version(c) == 1
         applied = init_schema(c)
-        assert applied == ["0002_day_verification.sql"] and current_version(c) == 2
+        assert applied == ["0002_day_verification.sql", "0003_corporate_action_known_by.sql"]
+        assert current_version(c) == 3
         assert c.execute("SELECT count(*) FROM source_files").fetchone()[0] == 1  # data kept
         assert init_schema(c) == []  # idempotent
