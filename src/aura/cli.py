@@ -69,10 +69,11 @@ def cmd_ingest_actions_archive(args) -> int:
     from aura.pipeline import ingest_corporate_actions_archive
 
     with _connect() as conn:
-        files, parsed, inserted, review = ingest_corporate_actions_archive(
-            conn, get_settings(), args.start, args.end)
-    print(f"{files} NSE book-closure files read: {parsed} equity actions parsed, {inserted} new, "
-          f"{review} need manual review (listed in the data quality report).")
+        r = ingest_corporate_actions_archive(conn, get_settings(), args.start, args.end)
+    print(f"{r['files_in_range']} NSE book-closure files in range; {r['files_read']} cached files resolved "
+          f"into {r['actions']} equity actions ({r['previous_rows_replaced']} earlier rows replaced), "
+          f"{r['superseded']} superseded listings dropped, {r['withdrawn']} withdrawn without "
+          f"relisting, {r['needs_review']} need manual review (listed in the data quality report).")
     return 0
 
 

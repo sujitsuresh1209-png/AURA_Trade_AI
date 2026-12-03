@@ -29,7 +29,7 @@ from aura.data.membership import (
 )
 from aura.data.quality_report import summarise, write_report
 from aura.data.securities import SymbolResolver, build_security_master_from_spans
-from aura.data.validation import Issue, validate_prices
+from aura.data.validation import Issue, check_unexplained_price_jumps, validate_prices
 from aura.db import repository as repo
 
 log = logging.getLogger(__name__)
@@ -165,32 +165,51 @@ def ingest_corporate_actions(conn: psycopg.Connection, path: Path) -> tuple[int,
 
 def ingest_corporate_actions_archive(
     conn: psycopg.Connection, settings: Settings, start: date, end: date, client: PoliteClient | None = None,
-) -> tuple[int, int, int, int]:
-    """Corporate actions from NSE's daily book-closure files (official archive) for every
-    weekday in ``start..end``. Returns (files read, actions parsed, newly inserted, needing review)."""
+) -> dict[str, int]:
+    """Corporate actions from NSE's daily book-closure files (official archive).
+
+    Downloads any missing Bc file for the weekdays in ``start..end``, then resolves actions
+    over every cached Bc file, so an ex-date revised in a later file replaces the earlier one
+    and is never kept as a second action."""
+    import re as _re
+
     from aura.data import nse_pr
 
     client = client or PoliteClient(
         settings.request_delay_seconds, settings.request_timeout_seconds, settings.max_retries
     )
-    files = parsed = inserted = review = 0
+    fetched = 0
     for d in weekdays_between(start, end):
-        path = nse_pr.fetch_bc(client, settings.raw_dir, d)
-        if path is None:
-            continue
-        files += 1
-        actions = nse_pr.actions_from_bc(nse_pr.read_bc(path), d)
-        parsed += len(actions)
-        review += sum(a.parse_status == "needs_review" for a in actions)
-        inserted += repo.insert_corporate_actions(conn, actions)
-        conn.commit()
-    return files, parsed, inserted, review
+        if nse_pr.fetch_bc(client, settings.raw_dir, d) is not None:
+            fetched += 1
+    frames = []
+    for path in sorted((settings.raw_dir / "nse" / "pr_bc").glob("*/Bc*.csv")):
+        m = _re.fullmatch(r"Bc(\d{2})(\d{2})(\d{2})\.csv", path.name)
+        if m:
+            frames.append((date(2000 + int(m[3]), int(m[2]), int(m[1])), nse_pr.read_bc(path)))
+    try:
+        face_values = nse_pr.read_equity_list(nse_pr.fetch_equity_list(client, settings.raw_dir, date.today()))
+    except Exception as e:  # rights then stay needs_review; say so rather than fail the ingest
+        log.warning("NSE equity list unavailable (%s): rights issue prices unknown", e)
+        face_values = {}
+    stats: dict = {}
+    actions = nse_pr.resolve_actions(frames, stats, face_values)
+    # Bc-derived rows (the only ones with known_by) are rebuilt from scratch, so a listing
+    # superseded or revised since the last run cannot linger as a second action.
+    removed = conn.execute("DELETE FROM corporate_actions WHERE known_by IS NOT NULL").rowcount
+    inserted = repo.insert_corporate_actions(conn, actions)
+    conn.commit()
+    return {
+        "files_in_range": fetched, "files_read": len(frames), "actions": len(actions), "inserted": inserted,
+        "needs_review": sum(a.parse_status == "needs_review" for a in actions), "previous_rows_replaced": removed,
+        "superseded": stats["superseded"], "withdrawn": stats["withdrawn"],
+    }
 
 
-# Share-count actions the adjuster can resolve. Only these explain an exchange-adjusted
-# PREVCLOSE; an unparsed "other" (merger, capital reduction, ...) must not silence the warning.
+# Share-count actions the adjuster can resolve. Only these explain a price jump (or an
+# adjusted PREVCLOSE); an unparsed "other" (merger, capital reduction, ...) must not silence it.
 _RESOLVABLE = {"split", "bonus", "consolidation"}
-_FALLBACK_RESOLVABLE = {"rights", "demerger"}  # adjusted via the exchange-implied ratio
+_FALLBACK_RESOLVABLE = {"rights", "demerger"}  # adjusted via TERP / the Special Pre-Open price
 
 
 def explained_action_dates(actions: pd.DataFrame) -> set:
@@ -335,7 +354,10 @@ def run_quality(
     actions = repo.load_corporate_actions(conn)
     known = explained_action_dates(actions)
     issues = validate_prices(prices, calendar, known)
+    issues += check_unexplained_price_jumps(prices, actions, repo.first_sessions(conn))
     review = actions[actions["parse_status"] == "needs_review"] if not actions.empty else actions
+    if not review.empty:
+        review = review[[(not start or d >= start) and (not end or d <= end) for d in review["ex_date"]]]
     issues += [
         Issue("corporate_action_needs_review", "warning", r.ex_date, r.symbol, f"{r.action_type}: {r.purpose_raw}")
         for r in review.itertuples()

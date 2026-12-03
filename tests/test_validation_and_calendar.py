@@ -66,3 +66,23 @@ def test_calendar():
         cal.offset(D[2], 1)
     assert eod_available_at(D[0]).tzinfo == IST
     assert len(weekdays_between(date(2024, 7, 1), date(2024, 7, 7))) == 5
+
+
+def test_unrecorded_split_is_an_error_but_listing_day_and_recorded_actions_are_not():
+    import pandas as pd
+
+    from aura.data.validation import check_unexplained_price_jumps
+
+    d = [date(2025, 1, 9), date(2025, 1, 10)]
+    df = pd.DataFrame({
+        "symbol": ["SHRIRAMFIN", "SHRIRAMFIN", "NEWCO", "WIPRO", "WIPRO", "BHANDA-RE1"],
+        "trade_date": [d[0], d[1], d[1], d[0], d[1], d[1]],
+        # Real SHRIRAMFIN closes around its unrecorded 10->2 split on 2025-01-10.
+        "close": [2809.85, 532.0, 50.0, 584.55, 291.65, 0.59],
+        "prev_close": [2790.0, 2809.85, 300.0, 577.85, 584.55, 0.99],
+    })
+    actions = pd.DataFrame([dict(symbol="WIPRO", ex_date=d[1], action_type="bonus")])
+    first = {"SHRIRAMFIN": date(2023, 1, 2), "NEWCO": d[1], "WIPRO": date(2023, 1, 2)}
+    issues = check_unexplained_price_jumps(df, actions, first)
+    assert [(i.symbol, i.severity) for i in issues] == [("SHRIRAMFIN", "error")]
+    assert "5.28x" in issues[0].detail

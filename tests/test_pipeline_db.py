@@ -277,3 +277,35 @@ def test_available_at_follows_configured_time(conn, tmp_path):
     times = {r[0] for r in conn.execute(
         "SELECT to_char(available_at AT TIME ZONE 'Asia/Kolkata', 'HH24:MI') FROM source_files WHERE status='ok'")}
     assert times == {"23:59"}
+
+
+class NoBundles:
+    """Client for which NSE has no PR bundle: only cached Bc files are used."""
+
+    def get_bytes(self, url):
+        from aura.data.http import NotFound
+
+        raise NotFound(url)
+
+
+def test_bc_archive_ingest_rebuilds_and_drops_superseded_listings(conn, tmp_path):
+    s = settings_for(tmp_path)
+    head = "SERIES,SYMBOL,SECURITY,RECORD_DT,BC_STRT_DT,BC_END_DT,EX_DT,ND_STRT_DT,ND_END_DT,PURPOSE\n"
+    old = head + "EQ,POWERMECH,Power Mech,28/09/2024, , ,27/09/2024, , ,BONUS 1:1\n"
+    new = head + "EQ,POWERMECH,Power Mech,08/10/2024, , ,08/10/2024, , ,BONUS 1:1\n"
+
+    def write(d, text):
+        path = s.raw_dir / "nse" / "pr_bc" / str(d.year) / f"Bc{d:%d%m%y}.csv"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    write(date(2024, 8, 23), old)
+    r1 = pipeline.ingest_corporate_actions_archive(conn, s, date(2024, 8, 23), date(2024, 8, 23), client=NoBundles())
+    assert r1["actions"] == 1 and r1["inserted"] == 1
+    # NSE later withdraws the listing and relists it with a new record date.
+    write(date(2024, 9, 3), new)
+    write(date(2024, 10, 7), new)
+    r2 = pipeline.ingest_corporate_actions_archive(conn, s, date(2024, 9, 3), date(2024, 9, 3), client=NoBundles())
+    assert r2["superseded"] == 1 and r2["previous_rows_replaced"] == 1
+    rows = conn.execute("SELECT ex_date, parse_status, known_by FROM corporate_actions").fetchall()
+    assert rows == [(date(2024, 10, 8), "parsed", date(2024, 9, 3))]

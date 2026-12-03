@@ -251,6 +251,11 @@ def insert_corporate_actions(conn: psycopg.Connection, actions: list[CorporateAc
     return inserted
 
 
+def first_sessions(conn: psycopg.Connection) -> dict[str, object]:
+    """First trade date of every symbol in the loaded prices."""
+    return dict(conn.execute("SELECT symbol, min(trade_date) FROM eod_prices_raw GROUP BY symbol").fetchall())
+
+
 def load_corporate_actions(conn: psycopg.Connection, symbols: list[str] | None = None) -> pd.DataFrame:
     cols = ["symbol", "series", "ex_date", "record_date", "action_type", "purpose_raw", "price_ratio",
             "ratio_num", "ratio_den", "cash_amount", "face_value", "parse_status", "known_by"]

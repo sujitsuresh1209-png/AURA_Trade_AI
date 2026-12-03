@@ -11,12 +11,14 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 
+import re
+
 import numpy as np
 import pandas as pd
 
 KEY = ["trade_date", "symbol", "series"]
 EXTREME_MOVE = 0.20  # NSE price bands rarely allow more than 20 % in a session
-IMPLIED_ACTION_THRESHOLD = 0.02  # close(t-1)/prev_close(t) off by >2 % => exchange-adjusted
+IMPLIED_ACTION_THRESHOLD = 0.02  # close(t-1)/prev_close(t) off by >2 % => NSE adjusted PREVCLOSE (rare)
 TRUNCATED_FILE_RATIO = 0.5  # a day with < 50 % of the median row count is suspect
 
 
@@ -72,7 +74,11 @@ def check_zero_volume(df: pd.DataFrame) -> list[Issue]:
 
 
 def check_extreme_moves(df: pd.DataFrame, known_action_dates: set[tuple[str, object]] | None = None) -> list[Issue]:
-    """Close-to-prev_close moves beyond EXTREME_MOVE (prev_close is already exchange-adjusted)."""
+    """Close-to-prev_close moves beyond EXTREME_MOVE.
+
+    NSE normally does not adjust PREVCLOSE for corporate actions, so an unrecorded split,
+    bonus or demerger usually shows up here (unless it moves the price by less than
+    EXTREME_MOVE, e.g. a 1:5 bonus)."""
     known = known_action_dates or set()
     p = df.dropna(subset=["close", "prev_close"])
     p = p[p["prev_close"] > 0]
@@ -85,8 +91,9 @@ def check_extreme_moves(df: pd.DataFrame, known_action_dates: set[tuple[str, obj
 def check_exchange_adjustments(
     df: pd.DataFrame, known_action_dates: set[tuple[str, object]] | None = None
 ) -> list[Issue]:
-    """Find days where NSE adjusted PREVCLOSE (close(t-1) != prev_close(t)), i.e. a
-    share-count corporate action happened. Flags those missing from our actions table."""
+    """Find days where NSE adjusted PREVCLOSE (close(t-1) != prev_close(t)), which signals a
+    corporate action. Flags those missing from our actions table. Real NSE data adjusts
+    PREVCLOSE only rarely; ``check_extreme_moves`` catches the usual unadjusted case."""
     known = known_action_dates or set()
     out: list[Issue] = []
     days = sorted(df["trade_date"].unique())
@@ -133,6 +140,41 @@ def check_stale_prices(df: pd.DataFrame, run_length: int = 5) -> list[Issue]:
         run = flat.groupby((~flat).cumsum()).cumsum()
         hits = g[run == run_length]
         out += _issues(hits, "stale_price", "warning", lambda r: f"close unchanged with no volume for {run_length}+ sessions")
+    return out
+
+
+PROBABLE_ACTION_DROP = 0.40  # a fall this large is beyond NSE price bands in normal trading
+ACTION_SEARCH_DAYS = 7
+SHARE_COUNT_ACTIONS = ("split", "bonus", "consolidation", "rights", "demerger", "other")
+_ENTITLEMENT = re.compile(r"-RE\d*$")  # rights entitlements, which decay to zero by design
+
+
+def check_unexplained_price_jumps(
+    df: pd.DataFrame, actions: pd.DataFrame, first_session: dict[str, object]
+) -> list[Issue]:
+    """Error for a close more than 40 % below the previous close with no recorded share-count
+    action within a week, unless it is the symbol's first session (a new listing, e.g. a
+    demerged company, whose base price is set from the parent).
+
+    Phase 1 verification found such jumps for real splits missing from NSE's book-closure
+    files (e.g. SHRIRAMFIN, 5x on 2025-01-10). Left unrecorded they corrupt every adjusted
+    series, so they block the quality run until the action is supplied."""
+    p = df.dropna(subset=["close", "prev_close"])
+    p = p[(p["prev_close"] > 0) & (p["close"] < (1 - PROBABLE_ACTION_DROP) * p["prev_close"])]
+    p = p[~p["symbol"].str.contains(_ENTITLEMENT)]
+    p = p[[first_session.get(s) != d for s, d in zip(p["symbol"], p["trade_date"])]]
+    if p.empty:
+        return []
+    acts = actions[actions["action_type"].isin(SHARE_COUNT_ACTIONS)] if not actions.empty else actions
+    by_symbol = {s: pd.to_datetime(g["ex_date"]) for s, g in acts.groupby("symbol")} if not acts.empty else {}
+    out = []
+    for r in p.itertuples(index=False):
+        ex = by_symbol.get(r.symbol)
+        if ex is not None and ((ex - pd.Timestamp(r.trade_date)).abs() <= pd.Timedelta(days=ACTION_SEARCH_DAYS)).any():
+            continue
+        out.append(Issue("probable_unrecorded_action", "error", r.trade_date, r.symbol,
+                         f"close {r.close:g} vs previous close {r.prev_close:g} ({r.prev_close / r.close:.3g}x) "
+                         "with no recorded split/bonus/demerger: supply the corporate action"))
     return out
 
 

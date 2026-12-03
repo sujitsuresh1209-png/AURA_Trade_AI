@@ -30,9 +30,12 @@ import pandas as pd
 NUM = r"(\d+(?:\.\d+)?)"
 _RS = r"(?:rs\.?|re\.?|inr|₹)\s*"
 
+# The currency before the new face value is sometimes omitted ("FV SPLT FRM RS 10 TO 1").
 _SPLIT_RE = re.compile(
-    rf"(?:split|sub-?division).*?from\s*{_RS}{NUM}.*?to\s*{_RS}{NUM}", re.IGNORECASE
+    rf"(?:split|sub-?division).*?from\s*{_RS}{NUM}.*?to\s*(?:{_RS})?{NUM}", re.IGNORECASE
 )
+# Bonus preference shares (e.g. "SCH AGMT-BONUS NCRPS 4:1") do not change the equity share count.
+_PREFERENCE_BONUS_RE = re.compile(r"bonus\s*(?:ncrps|nccrps|ocrps|pref)", re.IGNORECASE)
 _CONSOLIDATION_RE = re.compile(
     rf"consolidation.*?from\s*{_RS}{NUM}.*?to\s*{_RS}{NUM}", re.IGNORECASE
 )
@@ -47,6 +50,7 @@ _DEMERGER_RE = re.compile(r"demerger|de-merger|spin.?off", re.IGNORECASE)
 _OTHER_PRICE_EVENTS_RE = re.compile(
     r"capital reduction|scheme of arrangement|amalgamation|reduction of capital", re.IGNORECASE
 )
+_AMOUNT_RE = re.compile(r"\b(?:rs|re)\.?\s*-?\s*\d", re.IGNORECASE)
 _IGNORABLE_RE = re.compile(
     r"annual general meeting|agm|egm|interest payment|redemption|distribution|buy\s*back|"
     r"income distribution",
@@ -82,10 +86,12 @@ def _dividend_amounts(text: str) -> list[float]:
     purpose, and NSE's "Dividend/Special Dividend Rs 5 & 3", "Rs 5 & Rs 3" and
     "Rs 2/Re 0.5" forms (one amount per dividend named)."""
     amounts: list[float] = []
-    cont = rf"\s*[&/]\s*(?:{_RS})?\d+(?:\.\d+)?(?!\s*:)"
+    # A further amount follows "&" or "/" (currency optional), or a bare space before a
+    # currency ("Re 0.75 Re 0.75", real SARDAEN 2023-09-08).
+    cont = rf"(?:\s*[&/]\s*(?:{_RS})?|\s+{_RS})\d+(?:\.\d+)?(?!\s*:)"
     for m in re.finditer(rf"dividend\s*-?\s*{_RS}{NUM}((?:{cont})*)", text, re.IGNORECASE):
         amounts.append(float(m.group(1)))
-        amounts += [float(x) for x in re.findall(r"[&/]\s*(?:(?:rs\.?|re\.?|inr|₹)\s*)?(\d+(?:\.\d+)?)", m.group(2), re.IGNORECASE)]
+        amounts += [float(x) for x in re.findall(r"\d+(?:\.\d+)?", m.group(2))]
     return amounts
 
 
@@ -93,7 +99,16 @@ def _dividend_amounts(text: str) -> list[float]:
 # parser understands; order matters (longer tokens first).
 _NSE_ABBREVIATIONS = [
     (r"\bFV\s*SPLT\b|\bFVSPLT\b", "Face Value Split"),
-    (r"\bFRM\b", "From"),
+    (r"\bFRM(?=\b|RS|RE)", "From "),
+    # Glued and misspelt forms seen in real Bc files 2022-2026 (e.g. "DIVSPDV - RS 3 & 4",
+    # "CNSLDATNRS10 TO RS1000", "RHTS 1:4@PRM RE 9"). Longest forms first.
+    (r"\bINTDVSPDV(?=\b|RS|RE)", "Interim Dividend / Special Dividend"),
+    (r"\b(?:DIVSPDV|DIVSPDIV|DVSPDV)\b", "Dividend / Special Dividend"),
+    (r"\bSPECIALDIV\b", "Special Dividend"),
+    (r"\b(?:INDIV|NTDIV)\b", "Interim Dividend"),
+    (r"\bCNSLDATN\s*", "Consolidation From "),
+    (r"\b(?:RIGTS|RHTS|RGHT)\b", "Rights"),
+    (r"\bRIGHT(?=\s*\d)", "Rights "),
     (r"\b(?:INTDIV|INT\s+DIV)\b", "Interim Dividend"),
     (r"\b(?:SPLDIV|SPLDV|SPDIV|SPDV|SPL\s+DIV)\b", "Special Dividend"),
     (r"\bFNLDIV\b", "Final Dividend"),
@@ -111,6 +126,8 @@ def expand_nse_abbreviations(purpose: str) -> str:
     # "Dividend-Rs5" / "Dividend- 5": make sure a separator and currency precede amounts
     text = re.sub(r"(Dividend)\s*-\s*(\d)", r"\1 - Rs \2", text)
     text = re.sub(r"(Rs|Re)(\d)", r"\1 \2", text, flags=re.IGNORECASE)
+    # "RS-1.5" (real VLSFINANCE 2024-09-20) -> "RS 1.5"
+    text = re.sub(r"\b(Rs|Re)\s*-\s*(\d)", r"\1 \2", text, flags=re.IGNORECASE)
     return text
 
 
@@ -159,7 +176,9 @@ def parse_purpose(
             CorporateAction(action_type="consolidation", parse_status="needs_review", **base)
         )
 
-    if m := _BONUS_RE.search(text):
+    if _PREFERENCE_BONUS_RE.search(text):
+        actions.append(CorporateAction(action_type="other", parse_status="needs_review", **base))
+    elif m := _BONUS_RE.search(text):
         new, held = float(m.group(1)), float(m.group(2))
         if new > 0 and held > 0:
             actions.append(
@@ -178,8 +197,8 @@ def parse_purpose(
         new, held = float(m.group(1)), float(m.group(2))
         premium = float(m.group(3)) if m.group(3) else None
         issue_price = premium + face_value if premium is not None and face_value else None
-        # Rights need the cum-rights price to compute an adjustment; the adjuster does that,
-        # or falls back to the exchange-implied ratio. Flag when the issue price is unknown.
+        # Rights need the cum-rights price to compute an adjustment (TERP); the adjuster does
+        # that. Flag when the issue price (face value + premium) is unknown.
         actions.append(
             CorporateAction(
                 action_type="rights",
@@ -210,8 +229,9 @@ def parse_purpose(
     if not actions and _OTHER_PRICE_EVENTS_RE.search(text):
         actions.append(CorporateAction(action_type="other", parse_status="needs_review", **base))
 
-    if not actions and not _IGNORABLE_RE.search(text):
-        # Unknown purpose: keep it visible for review rather than dropping it.
+    if not actions and (not _IGNORABLE_RE.search(text) or _AMOUNT_RE.search(text)):
+        # Unknown purpose, or a meeting/buy-back line that still carries a per-share amount
+        # (real typo "AGM/GDIV - RS 3 PER SH"): keep it visible for review rather than drop it.
         actions.append(CorporateAction(action_type="other", parse_status="needs_review", **base))
     return actions
 

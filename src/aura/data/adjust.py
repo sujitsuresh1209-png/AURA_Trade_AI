@@ -11,10 +11,17 @@ Principles (Phase 1 refinement C):
                    Use for technical indicators and price levels.
     - ``total``  : ``split`` plus dividends reinvested. Use for return calculations.
 
-The *exchange-implied ratio* on an ex-date is close(t-1) / prev_close(t). NSE adjusts
-PREVCLOSE for share-count events, so this ratio reveals them independently of our
-corporate-actions table. It is used to cross-check parsed ratios and as the fallback for
-rights issues and demergers.
+Independent checks of a parsed ratio (Phase 1 real-data verification, 2023-2026):
+
+* NSE's bhavcopy PREVCLOSE is normally NOT adjusted for corporate actions: at ~98 % of
+  share-count ex-dates it equals the previous raw close. The *observed ratio*
+  prev close / close(t) (or / open(t) when an intraday move hides the event) is therefore the
+  usual cross-check (``agrees_with_prices``).
+* In the rare cases where NSE does adjust PREVCLOSE, the *exchange-implied ratio*
+  close(t-1) / prev_close(t) is also compared (``agrees_with_exchange``) and, for an action
+  without a parsed ratio, used as the ratio.
+* Rights use TERP from the issue price; demergers use the Special Pre-Open Session price
+  (the ex-date open), as NSE Indices do.
 """
 
 from __future__ import annotations
@@ -40,9 +47,15 @@ class AppliedAdjustment:
     ex_date: object
     action_type: str
     price_ratio: float
-    method: str  # "parsed" | "exchange_implied" | "rights_terp"
+    method: str  # "parsed" | "exchange_implied" | "rights_terp" | "demerger_spos"
     implied_ratio: float | None
     agrees_with_exchange: bool | None
+    # Raw close(t-1)/close(t). Real NSE bhavcopies do NOT adjust PREVCLOSE for corporate
+    # actions (Phase 1 verification: ~98 % of 2023-2026 ex-dates), so this raw move is the
+    # usual independent check of a parsed ratio. None for ratios too small to tell apart
+    # from a normal day's move.
+    observed_ratio: float | None = None
+    agrees_with_prices: bool | None = None
 
 
 def implied_ratios(prices: pd.DataFrame) -> pd.Series:
@@ -52,7 +65,21 @@ def implied_ratios(prices: pd.DataFrame) -> pd.Series:
     return pd.Series(ratio.to_numpy(), index=p["trade_date"].to_numpy())
 
 
-def _ratio_for_action(action: pd.Series, implied: float | None, prev_close: float | None) -> tuple[float | None, str]:
+MIN_CHECKABLE_RATIO = 1.2  # |log ratio| below log(1.2) cannot be told apart from a normal day's move
+
+
+def _agrees_with_move(ratio: float, observed: float | None) -> bool | None:
+    """True if the raw price move is closer to ``ratio`` than to no change, with margin."""
+    if observed is None or not np.isfinite(observed) or observed <= 0:
+        return None
+    if abs(np.log(ratio)) < np.log(MIN_CHECKABLE_RATIO):
+        return None
+    return bool(abs(np.log(observed / ratio)) <= abs(np.log(ratio)) / 2)
+
+
+def _ratio_for_action(
+    action: pd.Series, implied: float | None, prev_close: float | None, ex_open: float | None = None,
+) -> tuple[float | None, str]:
     t = action["action_type"]
     parsed = action.get("price_ratio")
     parsed = None if parsed is None or pd.isna(parsed) else float(parsed)
@@ -66,6 +93,10 @@ def _ratio_for_action(action: pd.Series, implied: float | None, prev_close: floa
                 return prev_close / terp, "rights_terp"
     if implied is not None and np.isfinite(implied) and abs(implied - 1) > 0.005:
         return implied, "exchange_implied"
+    if t == "demerger" and prev_close and ex_open and 0 < ex_open < prev_close:
+        # NSE runs a Special Pre-Open Session on a demerger's ex-date; the discovered price is
+        # the day's open, and NSE Indices value the spun-off entity at prev close - that price.
+        return prev_close / ex_open, "demerger_spos"
     return None, "unresolved"
 
 
@@ -89,25 +120,43 @@ def share_count_adjustments(prices: pd.DataFrame, actions: pd.DataFrame) -> list
         imp = None if imp is None or pd.isna(imp) else float(imp)
         prev_rows = p.loc[p["trade_date"] < ex, "close"]
         prev_close = float(prev_rows.iloc[-1]) if not prev_rows.empty else None
-        ratio, method = _ratio_for_action(act, imp, prev_close)
+        ex_open = float(by_date.loc[ex, "open"]) if "open" in by_date and pd.notna(by_date.loc[ex, "open"]) else None
+        ratio, method = _ratio_for_action(act, imp, prev_close, ex_open)
         if ratio is None:
             log.warning("unresolved %s for %s on %s", act["action_type"], act.get("symbol"), ex)
             continue
-        agrees = None if imp is None else abs(ratio / imp - 1) <= RATIO_TOLERANCE
-        out.append(AppliedAdjustment(ex, act["action_type"], ratio, method, imp, agrees))
+        agrees = None if imp is None or abs(imp - 1) <= 0.005 else bool(abs(ratio / imp - 1) <= RATIO_TOLERANCE)
+        ex_close = by_date.loc[ex, "close"]
+        observed = prev_close / float(ex_close) if prev_close and pd.notna(ex_close) and ex_close > 0 else None
+        by_prices = _agrees_with_move(ratio, observed)
+        if not by_prices and prev_close and ex_open and ex_open > 0:
+            # The open is closest to the event; a large intraday move can hide it in the close
+            # (real case: GOLDIAM bonus 1:3 on 2026-07-10, open 321.50 after 420.50, close 378).
+            by_open = _agrees_with_move(ratio, prev_close / ex_open)
+            if by_open:
+                by_prices, observed = True, prev_close / ex_open
+        if act.get("parse_status") == "needs_review" and method == "parsed" and not (agrees or by_prices):
+            # An unconfirmed action (e.g. withdrawn by NSE before its date) is not applied unless
+            # the prices show it happened.
+            log.warning("skipping unconfirmed %s for %s on %s", act["action_type"], act.get("symbol"), ex)
+            continue
+        out.append(AppliedAdjustment(ex, act["action_type"], ratio, method, imp, agrees, observed, by_prices))
     # One adjustment per ex-date: if a split and bonus share a date, multiply them.
     merged: dict = {}
     for a in out:
         if a.ex_date in merged:
             prev = merged[a.ex_date]
+            r = prev.price_ratio * a.price_ratio
             merged[a.ex_date] = AppliedAdjustment(
                 a.ex_date,
                 f"{prev.action_type}+{a.action_type}",
-                prev.price_ratio * a.price_ratio,
+                r,
                 f"{prev.method}+{a.method}",
                 a.implied_ratio,
-                None if a.implied_ratio is None
-                else abs(prev.price_ratio * a.price_ratio / a.implied_ratio - 1) <= RATIO_TOLERANCE,
+                None if a.implied_ratio is None or abs(a.implied_ratio - 1) <= 0.005
+                else bool(abs(r / a.implied_ratio - 1) <= RATIO_TOLERANCE),
+                a.observed_ratio,
+                _agrees_with_move(r, a.observed_ratio),
             )
         else:
             merged[a.ex_date] = a
