@@ -289,9 +289,23 @@ aura check universe --start 2023-01-01 --end 2026-12-03
 
 **Info:** `archive_reupload` 2 (2023), 47 (2024) and 1 (2026); see section 4.
 
-### 10. Tests and CI
+### 10. Tests and CI: PASS
 
-To be completed at the end of the run (section 11).
+- **Fresh clone and install.** A fresh clone of `claude/funny-tesla-tho6av` at `cea4bbf`
+  was installed in a clean virtual environment with `pip install -e ".[dev]"`. Then
+  `pytest --cov=aura` ran against an empty PostgreSQL test database: **119 passed, 90% line
+  coverage**.
+- **GitHub Actions.** The `tests` workflow succeeded for `cea4bbf`
+  (run 47140771002) and for every commit of this verification: `e949805`, `9c1a88d`,
+  `246de53` and `5a6011f`.
+- **Regression tests built from real data.** Many of the new tests reproduce genuine NSE
+  lines or prices, for example the HAL ex-date revision, the POWERMECH relisting, the
+  WIPRO bonus prices, the RELIANCE Special Pre-Open price, SHRIRAMFIN's unrecorded split,
+  ISO-dated Bc rows and the SURYAROSNI comma. They test behaviour; they are not evidence of
+  real-data validation, which is recorded in sections 1–9.
+- **Diff review.** The diff from `e949805` holds code, tests, docs and
+  `reference/nifty50_size_exceptions.csv` only. No downloaded data, generated reports,
+  logs, `.env` or credentials are tracked.
 
 ## Defects found and fixed
 

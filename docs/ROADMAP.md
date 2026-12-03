@@ -86,3 +86,9 @@ know whether it was in NIFTY 50 on that date, and account for corporate actions.
 | Point-in-time NIFTY 50 membership | yes | PASS: 2023-01-01 to 2026-12-03, 4 size periods all officially explained |
 | Backtest membership gate | yes | PASS |
 | Validation checks and quality reports | yes | PASS: the checks behaved correctly; the data fails on the missing actions |
+| Tests | 119 passing, 90% line coverage, CI green | n/a |
+
+**Phase 1: NOT APPROVED.** Corporate-action completeness needs NSE's corporate-actions
+export, which must be downloaded manually; see
+[PHASE1_VERIFICATION.md](PHASE1_VERIFICATION.md#what-is-needed-to-approve-phase-1).
+Phase 2 does not start until it is approved.
