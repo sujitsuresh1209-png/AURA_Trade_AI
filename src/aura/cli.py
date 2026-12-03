@@ -130,7 +130,7 @@ def cmd_build_calendar(args) -> int:
     from aura.pipeline import verify_calendar
 
     with _connect() as conn:
-        counts = verify_calendar(conn)
+        counts = verify_calendar(conn, get_settings())
     print("Calendar verified: " + ", ".join(f"{n} {k}" for k, n in sorted(counts.items())))
     if counts.get("missing_suspected"):
         print("  Some no-file dates look like real sessions: run `aura quality` for details.")

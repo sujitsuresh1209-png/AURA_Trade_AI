@@ -39,7 +39,7 @@ class Settings(BaseModel):
     reports_dir: Path = Field(default=Path("./reports"))
     # Earliest IST time end-of-day data for a trade date may be used. An assumption to be
     # checked against real publication times: run `aura report publication-times`.
-    eod_available_time: time = Field(default=time(18, 0))
+    eod_available_time: time = Field(default=time(23, 59))
 
 
 @lru_cache(maxsize=1)

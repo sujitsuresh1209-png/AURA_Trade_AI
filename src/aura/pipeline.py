@@ -112,7 +112,7 @@ def ingest_bhavcopy_range(
             conn.rollback()
             summary.failed.append((d, f"{type(exc).__name__}: {exc}"))
             log.error("failed %s: %s", d, exc)
-    verify_calendar(conn)
+    verify_calendar(conn, settings)
     return summary
 
 
@@ -133,14 +133,16 @@ def ingest_bhavcopy_files(conn: psycopg.Connection, settings: Settings, paths: l
         except Exception as exc:
             conn.rollback()
             summary.failed.append((date.min, f"{path.name}: {type(exc).__name__}: {exc}"))
-    verify_calendar(conn)
+    verify_calendar(conn, settings)
     return summary
 
 
-def verify_calendar(conn: psycopg.Connection) -> dict[str, int]:
+def verify_calendar(conn: psycopg.Connection, settings: Settings | None = None) -> dict[str, int]:
     """Rebuild the trading calendar, measure price continuity between consecutive sessions
     and classify every no-file date as a verified holiday, missing data or unverified."""
     repo.rebuild_calendar(conn)
+    if settings is not None:
+        repo.recompute_available_at(conn, settings.eod_available_time)
     continuity = repo.compute_continuity(conn)
     repo.replace_continuity(conn, continuity)
     classes = classify_days(repo.attempted_dates(conn), continuity)
@@ -364,15 +366,23 @@ def calendar_issues(conn: psycopg.Connection, start: date | None = None, end: da
     for r in files.itertuples():
         if r.day_classification == "missing_suspected":
             out.append(Issue("missing_session", "error", r.trade_date, None,
-                             "no file found, but the next session's prev_close shows trading happened"))
+                             "no file for this date, but the next session's prev_close shows a session "
+                             "happened between the neighbouring loaded sessions: this date, or a special "
+                             "weekend session (retry the gap with --include-weekends)"))
         elif r.day_classification == "unverified":
             out.append(Issue("unverified_non_trading_day", "warning", r.trade_date, None,
                              "no file found and no later session yet to verify a holiday"))
         if r.status == "ok" and r.published_at is not None and r.available_at is not None \
                 and pd.notna(r.published_at) and r.published_at > r.available_at:
-            out.append(Issue("late_publication", "warning", r.trade_date, None,
-                             f"file last modified {pd.Timestamp(r.published_at).tz_convert('Asia/Kolkata'):%Y-%m-%d %H:%M} IST, "
-                             "after the assumed availability time"))
+            pub = pd.Timestamp(r.published_at).tz_convert("Asia/Kolkata")
+            if pub.date() != r.trade_date:
+                # Last-Modified records the last write: a later date means the archive file was
+                # re-uploaded and its original publication time is unknown.
+                out.append(Issue("archive_reupload", "info", r.trade_date, None,
+                                 f"archive file rewritten {pub:%Y-%m-%d %H:%M} IST; original publication time unknown"))
+            else:
+                out.append(Issue("late_publication", "warning", r.trade_date, None,
+                                 f"file last modified {pub:%Y-%m-%d %H:%M} IST, after the assumed availability time"))
     # Discontinuities with no attempted date in between: an unattempted session (e.g. a
     # special weekend session) or a gap in the download range.
     not_found = set(files.loc[files["status"] == "not_found", "trade_date"])

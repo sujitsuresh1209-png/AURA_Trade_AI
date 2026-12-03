@@ -217,7 +217,8 @@ class TimestampedNSE(FakeNSE):
 def test_publication_time_is_checked_against_assumption(conn, tmp_path):
     from datetime import time
 
-    s = settings_for(tmp_path)  # assumes 18:00; server says 18:35 IST
+    assert settings_for(tmp_path).eod_available_time == time(23, 59)  # conservative default
+    s = settings_for(tmp_path, eod_available_time=time(18, 0))  # server says 18:35 IST
     pipeline.ingest_bhavcopy_range(conn, s, date(2024, 7, 1), date(2024, 7, 12), client=TimestampedNSE())
     pt = pipeline.publication_times(conn, s)
     assert len(pt) == len(TRADING_DAYS) and pt["after_assumption"].all()
@@ -245,3 +246,34 @@ def test_migration_upgrades_a_version_1_database(db_url):
         assert current_version(c) == 3
         assert c.execute("SELECT count(*) FROM source_files").fetchone()[0] == 1  # data kept
         assert init_schema(c) == []  # idempotent
+
+
+class ReuploadedNSE(TimestampedNSE):
+    """Every archive file was rewritten later (a bulk re-upload), as NSE did on 2024-10-31."""
+
+    def get_bytes(self, url):
+        content = super().get_bytes(url)
+        self.last_headers = {"Last-Modified": "Thu, 31 Oct 2024 07:30:00 GMT"}
+        return content
+
+
+def test_archive_reupload_is_not_reported_as_late_publication(conn, tmp_path):
+    from datetime import time
+
+    s = settings_for(tmp_path, eod_available_time=time(18, 0))
+    pipeline.ingest_bhavcopy_range(conn, s, date(2024, 7, 1), date(2024, 7, 12), client=ReuploadedNSE())
+    issues = pipeline.calendar_issues(conn)
+    kinds = {i.check for i in issues}
+    assert "archive_reupload" in kinds and "late_publication" not in kinds
+    assert all(i.severity == "info" for i in issues if i.check == "archive_reupload")
+
+
+def test_available_at_follows_configured_time(conn, tmp_path):
+    from datetime import time
+
+    s = settings_for(tmp_path, eod_available_time=time(18, 0))
+    pipeline.ingest_bhavcopy_range(conn, s, date(2024, 7, 1), date(2024, 7, 12), client=TimestampedNSE())
+    pipeline.verify_calendar(conn, settings_for(tmp_path))  # default 23:59
+    times = {r[0] for r in conn.execute(
+        "SELECT to_char(available_at AT TIME ZONE 'Asia/Kolkata', 'HH24:MI') FROM source_files WHERE status='ok'")}
+    assert times == {"23:59"}

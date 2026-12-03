@@ -128,6 +128,15 @@ def rebuild_calendar(conn: psycopg.Connection, exchange: str = "NSE") -> int:
     return cur.rowcount
 
 
+def recompute_available_at(conn: psycopg.Connection, at, source: str = "nse_bhavcopy") -> None:
+    """Re-derive available_at for loaded files from the configured EOD availability time."""
+    conn.execute(
+        """UPDATE source_files SET available_at = (trade_date + %s::time) AT TIME ZONE 'Asia/Kolkata'
+           WHERE source = %s AND status = 'ok'""",
+        (at, source),
+    )
+
+
 def load_calendar(conn: psycopg.Connection, exchange: str = "NSE") -> list[date]:
     rows = conn.execute(
         "SELECT trade_date FROM trading_calendar WHERE exchange = %s ORDER BY trade_date", (exchange,)

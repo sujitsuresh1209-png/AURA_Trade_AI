@@ -16,9 +16,11 @@ IST = ZoneInfo("Asia/Kolkata")
 MARKET_OPEN = time(9, 15)
 MARKET_CLOSE = time(15, 30)
 # Default point-in-time assumption: end-of-day bhavcopy data is treated as known only
-# from this time on the trade date. Configurable (Settings.eod_available_time) and checked
-# against real publication times. Backtests act on EOD data at the next session at the earliest.
-EOD_DATA_AVAILABLE_AT = time(18, 0)
+# from this time on the trade date. Configurable (Settings.eod_available_time).
+# Evidence (Phase 1 real-data verification, 2023-2026): same-day NSE archive timestamps
+# have a median of ~16:35 IST but run as late as 23:34 IST on some days, so 18:00 was not
+# safe. 23:59 is the conservative default. Backtests act at the next session at the earliest.
+EOD_DATA_AVAILABLE_AT = time(23, 59)
 
 
 def now_ist() -> datetime:

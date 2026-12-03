@@ -113,7 +113,7 @@ aura quality
   file as `holiday_verified`, `missing_suspected` or `unverified`. It runs automatically
   after every ingest.
 - **Check the availability assumption.** `aura report publication-times` compares the
-  server's publication time against the assumed end-of-day availability time (18:00 IST by
+  server's publication time against the assumed end-of-day availability time (23:59 IST by
   default; set it with `AURA_EOD_AVAILABLE_TIME`).
 
 The step-by-step checklist for validating Phase 1 against real NSE data is in
@@ -168,7 +168,7 @@ GitHub Actions runs both on every push.
 
 ## Known limitations and assumptions
 
-- **The end-of-day data cut-off is an assumption.** EOD data counts as known from 18:00 IST
+- **The end-of-day data cut-off is an assumption.** EOD data counts as known from 23:59 IST
   on the trade date. It's configurable and checked against server timestamps. Backtests
   must act on it no earlier than the next session.
 - **Quality checks are memory-hungry on long histories.** `aura quality` loads the selected
