@@ -32,10 +32,13 @@ def test_point_in_time_members():
     assert m.was_member("ABC", date(2024, 7, 9)) and not m.was_member("ABC", date(2024, 7, 10))
 
 
-def test_refuses_dates_before_coverage():
+def test_refuses_dates_outside_verified_window():
     m, _ = build()
-    with pytest.raises(MembershipError):
+    with pytest.raises(MembershipError, match="before"):
         m.members_on(date(2024, 6, 28))
+    with pytest.raises(MembershipError, match="after"):
+        m.members_on(date(2024, 7, 15))  # later than the snapshot: never assume it is unchanged
+    assert m.members_on(AS_OF)  # the snapshot date itself is known
 
 
 def test_size_warnings():
