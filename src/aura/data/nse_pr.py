@@ -60,6 +60,71 @@ def fetch_bc(client: PoliteClient, raw_dir: Path, d: date, refresh: bool = False
     return dest
 
 
+def mcap_cache_path(raw_dir: Path, d: date) -> Path:
+    return raw_dir / "nse" / "pr_mcap" / str(d.year) / f"MCAP{d:%d%m%Y}.csv.gz"
+
+
+def extract_mcap(zip_bytes: bytes) -> bytes | None:
+    """The MCAP file of a PR bundle, or None (NSE added it to the bundle in early 2024)."""
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
+        names = [n for n in zf.namelist() if n.upper().startswith("MCAP") and n.lower().endswith(".csv")]
+        if len(names) > 1:
+            raise ValueError(f"expected at most one MCAP*.csv in PR bundle, found {names}")
+        return zf.read(names[0]) if names else None
+
+
+def fetch_mcap(client: PoliteClient, raw_dir: Path, d: date) -> Path | None:
+    """Cached path of the MCAP file for ``d`` (stored gzipped, byte-for-byte as published).
+    Returns None when there is no bundle, or the bundle has no MCAP file. A marker file
+    records "no MCAP in this bundle" so the bundle is not downloaded again."""
+    import gzip
+
+    dest = mcap_cache_path(raw_dir, d)
+    absent = dest.with_suffix(".absent")
+    if dest.is_file():
+        return dest
+    if absent.is_file():
+        return None
+    try:
+        content = client.get_bytes(pr_url(d))
+    except NotFound:
+        return None
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    bc = bc_cache_path(raw_dir, d)
+    if not bc.is_file():
+        bc.parent.mkdir(parents=True, exist_ok=True)
+        bc.write_bytes(extract_bc(content))
+    mcap = extract_mcap(content)
+    if mcap is None:
+        absent.write_text("PR bundle has no MCAP file\n")
+        return None
+    dest.write_bytes(gzip.compress(mcap))
+    return dest
+
+
+def read_mcap(path: Path) -> pd.DataFrame:
+    """Face value and issue size per security from one MCAP file.
+
+    Columns: trade_date, symbol, series, face_value, issue_size, close."""
+    import gzip
+
+    raw = gzip.decompress(path.read_bytes()) if path.suffix == ".gz" else path.read_bytes()
+    df = pd.read_csv(io.BytesIO(raw), dtype=str, keep_default_na=False, encoding="latin-1")
+    df.columns = [c.strip() for c in df.columns]
+    need = {"Trade Date", "Symbol", "Series", "Face Value(Rs.)", "Issue Size"}
+    if not need <= set(df.columns):
+        raise ValueError(f"unexpected MCAP columns: {list(df.columns)}")
+    num = lambda c: pd.to_numeric(df[c].str.strip().str.replace(",", ""), errors="coerce")
+    return pd.DataFrame({
+        "trade_date": pd.to_datetime(df["Trade Date"].str.strip(), format="%d %b %Y").dt.date,
+        "symbol": df["Symbol"].str.strip(),
+        "series": df["Series"].str.strip(),
+        "face_value": num("Face Value(Rs.)"),
+        "issue_size": num("Issue Size"),
+        "close": num("Close Price/Paid up value(Rs.)") if "Close Price/Paid up value(Rs.)" in df else None,
+    })
+
+
 def read_bc(source: Path | bytes | str) -> pd.DataFrame:
     """Read a Bc file into a frame with stripped strings."""
     if isinstance(source, Path):
@@ -229,7 +294,7 @@ def resolve_actions(files, stats: dict | None = None, face_values: dict[str, flo
             expand_nse_abbreviations(purpose), symbol=symbol, series="EQ", ex_date=ex, record_date=record,
             face_value=fv_on(symbol, ex),
         ):
-            d = {**a.to_dict(), "purpose_raw": purpose, "known_by": known_by}
+            d = {**a.to_dict(), "purpose_raw": purpose, "known_by": known_by, "source": "nse_bc"}
             # "2,50" may be a decimal comma (2.50) or a split number: never guess an amount.
             if review or _AMBIGUOUS_NUMBER.search(purpose):
                 d["parse_status"] = "needs_review"

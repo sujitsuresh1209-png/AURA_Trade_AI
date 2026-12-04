@@ -59,9 +59,41 @@ def cmd_ingest_actions(args) -> int:
     from aura.pipeline import ingest_corporate_actions
 
     with _connect() as conn:
-        parsed, inserted, review = ingest_corporate_actions(conn, Path(args.file))
-    print(f"{parsed} actions parsed, {inserted} new, {review} need manual review "
-          "(listed in the data quality report).")
+        r = ingest_corporate_actions(conn, Path(args.file), get_settings())
+    print("\n".join(r["validation"].lines()))
+    if not r["valid"]:
+        print("Export NOT loaded: fix or re-download the file (it was not modified).")
+        return 1
+    skip = {"validation", "valid"}
+    print("\n".join(f"{k}: {v}" for k, v in r.items() if k not in skip))
+    print("Next: aura reconcile share-capital, then aura quality.")
+    return 0
+
+
+def cmd_ingest_supplement(args) -> int:
+    from aura.pipeline import ingest_supplement
+
+    with _connect() as conn:
+        r = ingest_supplement(conn, Path(args.file) if args.file else None)
+    print("\n".join(f"{k}: {v}" for k, v in r.items()))
+    return 0
+
+
+def cmd_ingest_mcap(args) -> int:
+    from aura.pipeline import ingest_share_capital
+
+    with _connect() as conn:
+        r = ingest_share_capital(conn, get_settings(), args.start, args.end)
+    print("\n".join(f"{k}: {v}" for k, v in r.items()))
+    return 0
+
+
+def cmd_reconcile_share_capital(args) -> int:
+    from aura.pipeline import reconcile_share_capital
+
+    with _connect() as conn:
+        r = reconcile_share_capital(conn, get_settings())
+    print("\n".join(f"{k}: {v}" for k, v in r.items()))
     return 0
 
 
@@ -256,7 +288,7 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--include-weekends", action="store_true", help="also try Saturdays/Sundays (special sessions)")
     b.add_argument("--refresh", action="store_true", help="re-download and reload dates already loaded")
     b.set_defaults(func=cmd_ingest_bhavcopy)
-    a = ing.add_parser("corporate-actions", help="NSE corporate actions CSV export")
+    a = ing.add_parser("corporate-actions", help="NSE corporate actions CSV export (CF-CA-equities*.csv)")
     a.add_argument("file")
     a.set_defaults(func=cmd_ingest_actions)
     aa = ing.add_parser("corporate-actions-archive",
@@ -264,6 +296,14 @@ def build_parser() -> argparse.ArgumentParser:
     aa.add_argument("--start", type=_date, required=True)
     aa.add_argument("--end", type=_date, required=True)
     aa.set_defaults(func=cmd_ingest_actions_archive)
+    sp = ing.add_parser("corporate-actions-supplement",
+                        help="actions documented from NSE announcements (reference/corporate_actions_supplement.csv)")
+    sp.add_argument("file", nargs="?")
+    sp.set_defaults(func=cmd_ingest_supplement)
+    mc = ing.add_parser("mcap", help="face value and issue size from NSE's daily MCAP files (PR bundle)")
+    mc.add_argument("--start", type=_date, help="download missing files for sessions from this date")
+    mc.add_argument("--end", type=_date)
+    mc.set_defaults(func=cmd_ingest_mcap)
     ix = ing.add_parser("index", help="index constituent snapshot and/or change events")
     ix.add_argument("--index", default="NIFTY 50")
     ix.add_argument("--snapshot", help="constituent list CSV (e.g. ind_nifty50list.csv)")
@@ -283,6 +323,10 @@ def build_parser() -> argparse.ArgumentParser:
     m.add_argument("--exceptions", default="reference/nifty50_size_exceptions.csv",
                    help="officially announced non-standard size periods (CSV)")
     m.set_defaults(func=cmd_build_membership)
+
+    rc = sub.add_parser("reconcile", help="cross-check sources").add_subparsers(dest="cmd", required=True)
+    rc.add_parser("share-capital", help="MCAP share-count changes vs recorded corporate actions").set_defaults(
+        func=cmd_reconcile_share_capital)
 
     q = sub.add_parser("quality", help="data quality checks and report")
     q.add_argument("--start", type=_date)

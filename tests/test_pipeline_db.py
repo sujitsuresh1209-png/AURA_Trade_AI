@@ -49,7 +49,8 @@ def loaded(conn, tmp_path):
     fake = FakeNSE()
     summary = pipeline.ingest_bhavcopy_range(conn, settings, date(2024, 7, 1), date(2024, 7, 12), client=fake)
     (tmp_path / "ca.csv").write_text(CORPORATE_ACTIONS_CSV)
-    pipeline.ingest_corporate_actions(conn, tmp_path / "ca.csv")
+    r = pipeline.ingest_corporate_actions(conn, tmp_path / "ca.csv", settings)
+    assert r["valid"], r["validation"].lines()
     pipeline.rebuild_securities(conn)
     (tmp_path / "snap.csv").write_text(NIFTY_SNAPSHOT_CSV)
     (tmp_path / "chg.csv").write_text(NIFTY_CHANGES_CSV)
@@ -191,6 +192,11 @@ def test_trailing_no_file_day_is_unverified(conn, tmp_path):
     s = settings_for(tmp_path)
     pipeline.ingest_bhavcopy_range(conn, s, date(2024, 7, 1), date(2024, 7, 5), client=FakeNSE())
     assert classifications(conn)[HOLIDAY] == "unverified"
+    # The synthetic prices include ABC's 10:1 split; without its action the run fails on it.
+    result, _ = pipeline.run_quality(conn, s)
+    assert not result["passed"]
+    (tmp_path / "ca.csv").write_text(CORPORATE_ACTIONS_CSV)
+    pipeline.ingest_corporate_actions(conn, tmp_path / "ca.csv", s)
     result, path = pipeline.run_quality(conn, s)
     assert result["passed"] and "unverified_non_trading_day" in path.read_text()
     # Once the next session arrives, the same date becomes a verified holiday.
@@ -242,8 +248,9 @@ def test_migration_upgrades_a_version_1_database(db_url):
         c.commit()
         assert current_version(c) == 1
         applied = init_schema(c)
-        assert applied == ["0002_day_verification.sql", "0003_corporate_action_known_by.sql"]
-        assert current_version(c) == 3
+        assert applied == ["0002_day_verification.sql", "0003_corporate_action_known_by.sql",
+                           "0004_action_sources_share_capital.sql"]
+        assert current_version(c) == 4
         assert c.execute("SELECT count(*) FROM source_files").fetchone()[0] == 1  # data kept
         assert init_schema(c) == []  # idempotent
 
@@ -309,3 +316,23 @@ def test_bc_archive_ingest_rebuilds_and_drops_superseded_listings(conn, tmp_path
     assert r2["superseded"] == 1 and r2["previous_rows_replaced"] == 1
     rows = conn.execute("SELECT ex_date, parse_status, known_by FROM corporate_actions").fetchall()
     assert rows == [(date(2024, 10, 8), "parsed", date(2024, 9, 3))]
+
+
+def test_supplement_file_loads_documented_actions(conn, tmp_path):
+    # The committed supplement: each row cites the NSE files it was taken from.
+    r = pipeline.ingest_supplement(conn)
+    assert r == {"rows": 19, "actions": 19, "inserted": 19, "previous_rows_replaced": 0, "needs_review": 15}
+    got = conn.execute("SELECT symbol, action_type, price_ratio, parse_status FROM corporate_actions "
+                       "WHERE source = 'nse_announcement' ORDER BY symbol, action_type").fetchall()
+    assert got[:2] == [("360ONE", "bonus", 2.0, "parsed"), ("360ONE", "split", 2.0, "parsed")]
+    assert ("NINSYS", "bonus", 1.8, "needs_review") in got and ("HDFCNIFBAN", "split", 10.0, "needs_review") in got
+    assert {g[0] for g in got} == {"360ONE", "KAMOPAINTS", "NINSYS", "ESSENTIA", "DOLPHIN", "HDFCNIFBAN",
+                                   "HDFCSENSEX", "HDFCNIFIT", "HDFCPVTBAN", "AUTOIETF", "LOWVOLIETF",
+                                   "NV20IETF", "PVTBANIETF", "HDFCLOWVOL", "HDFCMID150", "HDFCMOMENT",
+                                   "HDFCNEXT50", "HDFCNIF100"}
+    assert pipeline.ingest_supplement(conn)["previous_rows_replaced"] == 19  # rebuilt, not duplicated
+    bad = tmp_path / "s.csv"
+    bad.write_text("symbol,ex_date,record_date,action_type,price_ratio,purpose,ex_date_basis,evidence\n"
+                   "X,2024-01-01,,bonus,2,BONUS 1:1,price_move,\n")
+    with pytest.raises(ValueError, match="no evidence"):
+        pipeline.ingest_supplement(conn, bad)

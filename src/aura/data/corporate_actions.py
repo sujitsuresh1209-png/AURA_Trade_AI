@@ -76,6 +76,10 @@ class CorporateAction:
     parse_status: str = "parsed"  # "parsed" | "needs_review"
     # Earliest date the action was publicly listed by the exchange (point-in-time), if known.
     known_by: date | None = None
+    # "nse_bc" (book-closure files), "nse_mcap" (share-capital change in NSE's MCAP file),
+    # "nse_corporate_actions_export" (NSE website export) or "nse_announcement" (documented
+    # by hand from NSE announcements, reference/corporate_actions_supplement.csv).
+    source: str = "nse_corporate_actions_export"
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -278,18 +282,21 @@ def parse_nse_export(source: Path | str | bytes) -> list[CorporateAction]:
     out: list[CorporateAction] = []
     for _, row in df.iterrows():
         ex = _parse_date(row[cols["EXDATE"]])
-        if ex is None:
-            continue
-        out.extend(
-            parse_purpose(
-                row[cols["PURPOSE"]],
-                symbol=row[cols["SYMBOL"]].strip(),
-                series=row[cols["SERIES"]].strip() if "SERIES" in cols else "EQ",
-                ex_date=ex,
-                record_date=_parse_date(row[cols["RECORDDATE"]]) if "RECORDDATE" in cols else None,
-                face_value=_parse_float(row[cols["FACEVALUE"]]) if "FACEVALUE" in cols else None,
-            )
+        record = _parse_date(row[cols["RECORDDATE"]]) if "RECORDDATE" in cols else None
+        if ex is None and record is None:
+            # Never dropped silently: an action with no date at all cannot be placed in time.
+            raise ValueError(f"corporate action with no ex-date or record date: {dict(row)}")
+        acts = parse_purpose(
+            row[cols["PURPOSE"]],
+            symbol=row[cols["SYMBOL"]].strip(),
+            series=row[cols["SERIES"]].strip() if "SERIES" in cols else "EQ",
+            ex_date=ex or record,
+            record_date=record,
+            face_value=_parse_float(row[cols["FACEVALUE"]]) if "FACEVALUE" in cols else None,
         )
+        if ex is None:  # blank ex-date: record date used as a guess, so never applied unreviewed
+            acts = [CorporateAction(**{**a.to_dict(), "parse_status": "needs_review"}) for a in acts]
+        out.extend(acts)
     return out
 
 

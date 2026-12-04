@@ -18,7 +18,7 @@ from aura.config import Settings
 from aura.data import bhavcopy
 from aura.data.adjust import adjust_prices
 from aura.data.continuity import classify_days
-from aura.data.corporate_actions import parse_nse_export
+from aura.data.corporate_actions import CorporateAction
 from aura.data.http import PoliteClient, sha256_file
 from aura.data.membership import (
     Membership,
@@ -29,7 +29,14 @@ from aura.data.membership import (
 )
 from aura.data.quality_report import summarise, write_report
 from aura.data.securities import SymbolResolver, build_security_master_from_spans
-from aura.data.validation import Issue, check_unexplained_price_jumps, validate_prices
+from aura.data.validation import (
+    Issue,
+    check_duplicate_actions,
+    check_isin_changes,
+    check_unexplained_price_jumps,
+    share_capital_issues,
+    validate_prices,
+)
 from aura.db import repository as repo
 
 log = logging.getLogger(__name__)
@@ -154,13 +161,47 @@ def verify_calendar(conn: psycopg.Connection, settings: Settings | None = None) 
     return counts
 
 
-def ingest_corporate_actions(conn: psycopg.Connection, path: Path) -> tuple[int, int, int]:
-    """Returns (parsed actions, newly inserted, needing review)."""
-    actions = parse_nse_export(path)
-    inserted = repo.insert_corporate_actions(conn, actions)
+def ingest_corporate_actions(conn: psycopg.Connection, path: Path, settings: Settings) -> dict:
+    """Validate, parse and reconcile an NSE corporate-actions export (CF-CA-equities*.csv).
+
+    The file is never modified. Nothing is stored unless validation passes. Export actions
+    that duplicate a held action (Bc or MCAP) are not inserted; conflicting ones are
+    inserted as needs_review. Reports go to reports/ca_export_validation.txt and
+    reports/ca_export_reconciliation.csv."""
+    from aura.data import nse_export
+
+    reports = settings.reports_dir
+    reports.mkdir(parents=True, exist_ok=True)
+    v = nse_export.validate_export(path)
+    (reports / "ca_export_validation.txt").write_text("\n".join(v.lines()) + "\n")
+    result: dict = {"valid": v.ok, "sha256": v.sha256, "rows": v.rows, "validation": v}
+    if not v.ok:
+        return result
+    archived = nse_export.archive_copy(path, settings.raw_dir)
+    parsed = nse_export.parse_export(path)
+    lo, hi = v.ex_date_range
+    held = repo.load_corporate_actions(conn)
+    # Re-ingesting an export replaces earlier export rows in its date range only.
+    removed = conn.execute(
+        "DELETE FROM corporate_actions WHERE source = %s AND ex_date BETWEEN %s AND %s",
+        (nse_export.SOURCE, lo, hi),
+    ).rowcount if lo else 0
+    report, insert = nse_export.reconcile_export(parsed.actions, held)
+    inserted = repo.insert_corporate_actions(conn, insert)
     conn.commit()
-    review = sum(a.parse_status == "needs_review" for a in actions)
-    return len(actions), inserted, review
+    rep = pd.DataFrame(report)
+    rep.to_csv(reports / "ca_export_reconciliation.csv", index=False)
+    if parsed.unusable:
+        pd.DataFrame(parsed.unusable, columns=["line", "reason"]).to_csv(reports / "ca_export_unusable_rows.csv",
+                                                                         index=False)
+    result.update(
+        archived=str(archived), actions=len(parsed.actions), non_equity_rows=parsed.non_equity_rows,
+        unusable_rows=len(parsed.unusable), duplicate_rows=parsed.duplicate_rows_dropped,
+        previous_rows_replaced=removed, inserted=inserted,
+        needs_review=sum(a.parse_status == "needs_review" for a in insert),
+        **(rep["status"].value_counts().to_dict() if not rep.empty else {}),
+    )
+    return result
 
 
 def ingest_corporate_actions_archive(
@@ -194,9 +235,9 @@ def ingest_corporate_actions_archive(
         face_values = {}
     stats: dict = {}
     actions = nse_pr.resolve_actions(frames, stats, face_values)
-    # Bc-derived rows (the only ones with known_by) are rebuilt from scratch, so a listing
-    # superseded or revised since the last run cannot linger as a second action.
-    removed = conn.execute("DELETE FROM corporate_actions WHERE known_by IS NOT NULL").rowcount
+    # Bc-derived rows are rebuilt from scratch, so a listing superseded or revised since the
+    # last run cannot linger as a second action. Rows from other sources are untouched.
+    removed = conn.execute("DELETE FROM corporate_actions WHERE source = 'nse_bc'").rowcount
     inserted = repo.insert_corporate_actions(conn, actions)
     conn.commit()
     return {
@@ -204,6 +245,108 @@ def ingest_corporate_actions_archive(
         "needs_review": sum(a.parse_status == "needs_review" for a in actions), "previous_rows_replaced": removed,
         "superseded": stats["superseded"], "withdrawn": stats["withdrawn"],
     }
+
+
+SUPPLEMENT_PATH = Path(__file__).resolve().parents[2] / "reference" / "corporate_actions_supplement.csv"
+SUPPLEMENT_COLUMNS = ["symbol", "ex_date", "record_date", "action_type", "price_ratio", "purpose",
+                      "ex_date_basis", "evidence"]
+_SUPPLEMENT_TYPES = {"split", "bonus", "consolidation"}
+
+
+def ingest_supplement(conn: psycopg.Connection, path: Path | None = None) -> dict:
+    """Share-count actions missing from the Bc files (and, for these dates, from MCAP),
+    each documented by hand from NSE files: reference/corporate_actions_supplement.csv.
+
+    Each row states the action type and price ratio explicitly, with its evidence. Rows
+    whose ex-date is the announced record date are ``parsed``; rows whose ex-date or ratio
+    had to be inferred (price move, first session with a new ISIN) are ``needs_review``:
+    applied only when the prices confirm them, and listed in the quality report."""
+    path = path or SUPPLEMENT_PATH
+    df = pd.read_csv(path, dtype=str, keep_default_na=False)
+    if list(df.columns) != SUPPLEMENT_COLUMNS:
+        raise ValueError(f"{path}: expected columns {SUPPLEMENT_COLUMNS}, got {list(df.columns)}")
+    actions = []
+    for r in df.itertuples(index=False):
+        if not r.evidence.strip():
+            raise ValueError(f"{path}: {r.symbol} {r.ex_date} has no evidence")
+        if r.action_type not in _SUPPLEMENT_TYPES:
+            raise ValueError(f"{path}: {r.symbol}: action_type must be one of {sorted(_SUPPLEMENT_TYPES)}")
+        ratio = float(r.price_ratio)
+        if not ratio > 0 or (r.action_type == "consolidation") != (ratio < 1):
+            raise ValueError(f"{path}: {r.symbol}: implausible price_ratio {r.price_ratio} for {r.action_type}")
+        ex = date.fromisoformat(r.ex_date)
+        record = date.fromisoformat(r.record_date) if r.record_date else None
+        status = "parsed" if r.ex_date_basis == "record_date_announced" and record == ex else "needs_review"
+        actions.append(CorporateAction(
+            symbol=r.symbol, series="EQ", ex_date=ex, action_type=r.action_type, purpose_raw=r.purpose,
+            record_date=record, price_ratio=ratio, parse_status=status, source="nse_announcement"))
+    removed = conn.execute("DELETE FROM corporate_actions WHERE source = 'nse_announcement'").rowcount
+    inserted = repo.insert_corporate_actions(conn, actions)
+    conn.commit()
+    return {"rows": len(df), "actions": len(actions), "inserted": inserted, "previous_rows_replaced": removed,
+            "needs_review": sum(a.parse_status == "needs_review" for a in actions)}
+
+
+def ingest_share_capital(conn: psycopg.Connection, settings: Settings, start: date | None = None,
+                         end: date | None = None, client: PoliteClient | None = None) -> dict:
+    """Face value and issue size from the MCAP files in NSE's PR bundles.
+
+    With ``start``/``end`` (and network access), any missing MCAP file for a loaded session in
+    that range is downloaded first. Every cached file is then (re)loaded."""
+    from aura.data import nse_pr
+
+    fetched = absent = 0
+    if start is not None and end is not None:
+        client = client or PoliteClient(
+            settings.request_delay_seconds, settings.request_timeout_seconds, settings.max_retries
+        )
+        for d in repo.load_calendar(conn):
+            if start <= d <= end:
+                if nse_pr.fetch_mcap(client, settings.raw_dir, d) is None:
+                    absent += 1
+                else:
+                    fetched += 1
+    paths = sorted((settings.raw_dir / "nse" / "pr_mcap").glob("*/MCAP*.csv.gz"))
+    rows = 0
+    first = last = None
+    for path in paths:
+        df = nse_pr.read_mcap(path)
+        rows += repo.upsert_share_capital(conn, df)
+        if not df.empty:
+            d0 = df["trade_date"].min()
+            first = d0 if first is None else min(first, d0)
+            last = d0 if last is None else max(last, d0)
+    conn.commit()
+    return {"files_available": fetched, "sessions_without_mcap": absent, "files_loaded": len(paths),
+            "rows": rows, "first_date": first, "last_date": last}
+
+
+def reconcile_share_capital(conn: psycopg.Connection, settings: Settings) -> dict:
+    """Compare MCAP share-count changes with recorded actions; store nse_mcap actions.
+
+    nse_mcap rows are rebuilt from scratch each run. Writes the full reconciliation to
+    reports/share_capital_reconciliation.csv."""
+    from aura.data import share_capital as shc
+
+    sc = repo.load_share_capital(conn)
+    if sc.empty:
+        return {"changes": 0, "report": None}
+    lo, hi = sc["trade_date"].min(), sc["trade_date"].max()
+    changes = shc.detect_share_changes(sc)
+    actions = repo.load_corporate_actions(conn)
+    symbols = sorted({c.symbol for c in changes})
+    prices = repo.load_prices(conn, symbols=symbols, start=lo - timedelta(days=15), end=hi) if symbols else pd.DataFrame()
+    report, new = shc.reconcile(changes, actions, prices, coverage=(lo, hi), present_symbols=set(sc["symbol"]))
+    removed = conn.execute("DELETE FROM corporate_actions WHERE source = %s", (shc.SOURCE,)).rowcount
+    inserted = repo.insert_corporate_actions(conn, new)
+    conn.commit()
+    out = settings.reports_dir / "share_capital_reconciliation.csv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    rep = pd.DataFrame(report)
+    rep.to_csv(out, index=False)
+    counts = rep["status"].value_counts().to_dict() if not rep.empty else {}
+    return {"coverage": (lo, hi), "changes": len(changes), "previous_rows_replaced": removed,
+            "inserted": inserted, **counts, "report": str(out)}
 
 
 # Share-count actions the adjuster can resolve. Only these explain a price jump (or an
@@ -354,7 +497,15 @@ def run_quality(
     actions = repo.load_corporate_actions(conn)
     known = explained_action_dates(actions)
     issues = validate_prices(prices, calendar, known)
-    issues += check_unexplained_price_jumps(prices, actions, repo.first_sessions(conn))
+    # Checks across sessions also need each symbol's last session before the range, so that a
+    # move across a long suspension is not missed at the start of a range.
+    with_prior = pd.concat([repo.last_rows_before(conn, start), prices], ignore_index=True) if start else prices
+    issues += [i for i in check_unexplained_price_jumps(with_prior, actions, repo.first_sessions(conn))
+               if _in_range(i.trade_date, start, end)]
+    issues += [i for i in check_isin_changes(with_prior, actions) if _in_range(i.trade_date, start, end)]
+    issues += [i for i in check_duplicate_actions(actions) if _in_range(i.trade_date, start, end)]
+    issues += [i for i in share_capital_issues(_share_capital_report(conn, actions))
+               if _in_range(i.trade_date, start, end)]
     review = actions[actions["parse_status"] == "needs_review"] if not actions.empty else actions
     if not review.empty:
         review = review[[(not start or d >= start) and (not end or d <= end) for d in review["ex_date"]]]
@@ -375,6 +526,25 @@ def run_quality(
     repo.record_quality_run(conn, issues, start, end, summary, str(md))
     conn.commit()
     return summary, md
+
+
+def _in_range(d, start: date | None, end: date | None) -> bool:
+    return (not start or d >= start) and (not end or d <= end)
+
+
+def _share_capital_report(conn: psycopg.Connection, actions: pd.DataFrame) -> list[dict]:
+    """Read-only MCAP reconciliation for the quality report (nothing is stored)."""
+    from aura.data import share_capital as shc
+
+    sc = repo.load_share_capital(conn)
+    if sc.empty:
+        return []
+    lo, hi = sc["trade_date"].min(), sc["trade_date"].max()
+    changes = shc.detect_share_changes(sc)
+    symbols = sorted({c.symbol for c in changes})
+    prices = repo.load_prices(conn, symbols=symbols, start=lo - timedelta(days=15), end=hi) if symbols else pd.DataFrame()
+    report, _ = shc.reconcile(changes, actions, prices, coverage=(lo, hi), present_symbols=set(sc["symbol"]))
+    return report
 
 
 def calendar_issues(conn: psycopg.Connection, start: date | None = None, end: date | None = None) -> list[Issue]:

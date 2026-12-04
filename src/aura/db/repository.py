@@ -116,6 +116,19 @@ def load_prices(
     return df
 
 
+def last_rows_before(conn: psycopg.Connection, before: date) -> pd.DataFrame:
+    """Each symbol's last price row before a date (one row per symbol, any series)."""
+    sql = (f"SELECT DISTINCT ON (symbol) {', '.join(PRICE_COLUMNS)} FROM eod_prices_raw "
+           "WHERE trade_date < %s ORDER BY symbol, trade_date DESC")
+    rows = conn.execute(sql, (before,)).fetchall()
+    df = pd.DataFrame(rows, columns=PRICE_COLUMNS)
+    for c in NUMERIC_PRICE_COLUMNS:
+        df[c] = pd.to_numeric(df[c]).astype("float64")
+    for c in ("volume", "trades"):
+        df[c] = pd.to_numeric(df[c]).astype("Int64")
+    return df
+
+
 def rebuild_calendar(conn: psycopg.Connection, exchange: str = "NSE") -> int:
     conn.execute("DELETE FROM trading_calendar WHERE exchange = %s", (exchange,))
     cur = conn.execute(
@@ -251,6 +264,31 @@ def insert_corporate_actions(conn: psycopg.Connection, actions: list[CorporateAc
     return inserted
 
 
+def upsert_share_capital(conn: psycopg.Connection, df: pd.DataFrame) -> int:
+    """Store face value and issue size per (trade_date, symbol, series) from MCAP files."""
+    if df.empty:
+        return 0
+    rows = [(r.trade_date, r.symbol, r.series, _none(r.face_value), _none(r.issue_size))
+            for r in df.itertuples(index=False)]
+    with conn.cursor() as cur:
+        cur.executemany(
+            """INSERT INTO share_capital (trade_date, symbol, series, face_value, issue_size)
+               VALUES (%s, %s, %s, %s, %s)
+               ON CONFLICT (trade_date, symbol, series) DO UPDATE SET
+                   face_value = EXCLUDED.face_value, issue_size = EXCLUDED.issue_size""",
+            rows,
+        )
+    return len(rows)
+
+
+def load_share_capital(conn: psycopg.Connection, series: tuple[str, ...] = ("EQ", "BE", "BZ")) -> pd.DataFrame:
+    rows = conn.execute(
+        "SELECT trade_date, symbol, series, face_value, issue_size FROM share_capital WHERE series = ANY(%s)",
+        (list(series),),
+    ).fetchall()
+    return pd.DataFrame(rows, columns=["trade_date", "symbol", "series", "face_value", "issue_size"])
+
+
 def first_sessions(conn: psycopg.Connection) -> dict[str, object]:
     """First trade date of every symbol in the loaded prices."""
     return dict(conn.execute("SELECT symbol, min(trade_date) FROM eod_prices_raw GROUP BY symbol").fetchall())
@@ -258,7 +296,7 @@ def first_sessions(conn: psycopg.Connection) -> dict[str, object]:
 
 def load_corporate_actions(conn: psycopg.Connection, symbols: list[str] | None = None) -> pd.DataFrame:
     cols = ["symbol", "series", "ex_date", "record_date", "action_type", "purpose_raw", "price_ratio",
-            "ratio_num", "ratio_den", "cash_amount", "face_value", "parse_status", "known_by"]
+            "ratio_num", "ratio_den", "cash_amount", "face_value", "parse_status", "known_by", "source"]
     sql = f"SELECT {', '.join(cols)} FROM corporate_actions"
     params: list = []
     if symbols is not None:

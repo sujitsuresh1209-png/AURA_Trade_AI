@@ -88,13 +88,40 @@ aura ingest corporate-actions-archive --start 2022-12-01 --end 2026-12-03
 ```
 
 The book-closure files miss some actions (see
-[docs/PHASE1_VERIFICATION.md](docs/PHASE1_VERIFICATION.md)), so also load NSE's
-corporate-actions export, downloaded in a browser as described in
-[reference/README.md](reference/README.md):
+[docs/PHASE1_VERIFICATION.md](docs/PHASE1_VERIFICATION.md)). Three further sources fill
+the gaps. Each is rebuilt independently (the `source` column), and an event held by two
+sources is applied once.
+
+Actions documented by hand from NSE's announcements, each row with its evidence:
+
+```bash
+aura ingest corporate-actions-supplement
+```
+
+NSE's daily share capital (face value and issue size, from the MCAP file in the same PR
+bundle; available from 2024-02-01). Load it, then reconcile it with the recorded actions.
+This adds price-confirmed actions the Bc files missed and writes
+`reports/share_capital_reconciliation.csv`:
+
+```bash
+aura ingest mcap --start 2024-02-01 --end 2026-12-03
+```
+
+```bash
+aura reconcile share-capital
+```
+
+NSE's corporate-actions export, downloaded in a browser as described in
+[reference/README.md](reference/README.md). The file is validated first and never
+modified; nothing is loaded unless validation passes. Actions already held are not added
+again, and conflicts are stored as `needs_review`. The reports are written to
+`reports/ca_export_*`:
 
 ```bash
 aura ingest corporate-actions data/manual/CF-CA-equities.csv
 ```
+
+After loading the export, run `aura reconcile share-capital` again.
 
 Load NIFTY 50 membership. You need the current constituent list, plus the change history
 you compiled in `reference/nifty50_changes.csv`:
@@ -193,6 +220,8 @@ GitHub Actions runs both on every push.
   the Special Pre-Open Session price and rights use TERP.
 - **NSE's book-closure files are not a complete record.** `aura quality` reports a
   `probable_unrecorded_action` error for any fall of more than 40% with no recorded action.
-  Supply the missing action from NSE's corporate-actions export.
+  It also reports share-capital mismatches with NSE's MCAP file, and ISIN changes with no
+  recorded split. Supply a missing action from NSE's corporate-actions export or, with
+  evidence, in `reference/corporate_actions_supplement.csv`.
 - **This project is not investment advice.** No live trading exists. Phase 9 needs
   separate regulatory and broker onboarding.

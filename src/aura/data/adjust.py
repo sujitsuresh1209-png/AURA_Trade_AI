@@ -164,7 +164,7 @@ def share_count_adjustments(prices: pd.DataFrame, actions: pd.DataFrame) -> list
 
 
 def assert_unadjusted(prices: pd.DataFrame, adjustments: list[AppliedAdjustment]) -> None:
-    """Raise if the series shows no price jump at a material share-count event."""
+    """Raise if the series shows no price jump at a material split, bonus or consolidation."""
     p = prices.sort_values("trade_date").set_index("trade_date")["close"]
     for adj in adjustments:
         if adj.price_ratio < 1.2 and adj.price_ratio > 1 / 1.2:
@@ -176,10 +176,51 @@ def assert_unadjusted(prices: pd.DataFrame, adjustments: list[AppliedAdjustment]
         observed = before.iloc[-1] / after.iloc[0]
         # Unadjusted data should jump by ~price_ratio; adjusted data moves ~1x.
         if abs(np.log(observed)) < abs(np.log(adj.price_ratio)) / 3:
+            if not set(adj.action_type.split("+")) <= {"split", "bonus", "consolidation"}:
+                # Rights and demergers are valued by method (TERP, Special Pre-Open price); the
+                # market need not move by that factor (real case: GANGAFORGE rights 3:2 at 1.63,
+                # ex 2026-07-02, TERP 1.26x, close moved 1.05x while MCAP shows the shares
+                # issued). That is not evidence that the input was adjusted.
+                log.warning("%s on %s: price moved %.3gx, method gives %.3gx", adj.action_type, adj.ex_date,
+                            observed, adj.price_ratio)
+                continue
             raise AlreadyAdjustedError(
                 f"no price jump at {adj.action_type} on {adj.ex_date} (expected ~{adj.price_ratio:.3g}x, "
                 f"saw {observed:.3g}x): input looks already adjusted"
             )
+
+
+SOURCE_PRIORITY = {"nse_bc": 0, "nse_corporate_actions_export": 1, "nse_announcement": 2, "nse_mcap": 3}
+
+
+def dedupe_across_sources(actions: pd.DataFrame) -> pd.DataFrame:
+    """Drop an action that another source already records with the same effect.
+
+    The same event can be held from two sources (Bc files, the NSE export, MCAP). Rows with
+    the same ex-date, type, ratio and amount but different sources are one event and are
+    applied once (the reconciliation steps avoid inserting such duplicates; this is the
+    guard). Identical rows within one source are kept: e.g. an interim and a special
+    dividend of the same amount on one day are two payments."""
+    if actions.empty or "source" not in actions:
+        return actions
+    a = actions.copy()
+    a["_k_ratio"] = a["price_ratio"].astype(float).round(6) if "price_ratio" in a else np.nan
+    a["_k_cash"] = a["cash_amount"].astype(float).round(6) if "cash_amount" in a else np.nan
+    a["_prio"] = a["source"].map(SOURCE_PRIORITY).fillna(9)
+    a["_review"] = (a["parse_status"] == "needs_review") if "parse_status" in a else False
+    a = a.sort_values(["_review", "_prio"])
+    keys = ["ex_date", "action_type", "_k_ratio", "_k_cash"]
+    keep = []
+    seen: dict[tuple, str] = {}
+    for idx, r in a.iterrows():
+        k = tuple(None if pd.isna(r[c]) else r[c] for c in keys)
+        if k in seen and seen[k] != r["source"]:
+            log.warning("duplicate %s on %s from %s and %s: applied once", r["action_type"], r["ex_date"],
+                        seen[k], r["source"])
+            continue
+        seen.setdefault(k, r["source"])
+        keep.append(idx)
+    return actions.loc[sorted(keep)]
 
 
 def adjust_prices(
@@ -201,6 +242,7 @@ def adjust_prices(
     dates = p["trade_date"].to_numpy()
 
     if mode != "none" and not actions.empty:
+        actions = dedupe_across_sources(actions)
         adjustments = share_count_adjustments(p, actions)
         if check_unadjusted:
             assert_unadjusted(p, adjustments)
@@ -211,6 +253,13 @@ def adjust_prices(
 
         if mode == "total":
             divs = actions[(actions["action_type"] == "dividend") & actions["cash_amount"].notna()]
+            if "parse_status" in divs:
+                # A dividend is too small to confirm from prices, so one needing review (withdrawn
+                # by NSE, or an ambiguous amount such as "RS 2,50") is never applied.
+                review = divs["parse_status"] == "needs_review"
+                for _, d in divs[review].iterrows():
+                    log.warning("not applying dividend needing review: %s on %s", d.get("purpose_raw"), d["ex_date"])
+                divs = divs[~review]
             for _, d in divs.iterrows():
                 before = p.index[dates < d["ex_date"]]
                 if len(before) == 0:

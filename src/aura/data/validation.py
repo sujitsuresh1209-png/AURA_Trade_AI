@@ -145,7 +145,12 @@ def check_stale_prices(df: pd.DataFrame, run_length: int = 5) -> list[Issue]:
 
 PROBABLE_ACTION_DROP = 0.40  # a fall this large is beyond NSE price bands in normal trading
 ACTION_SEARCH_DAYS = 7
-SHARE_COUNT_ACTIONS = ("split", "bonus", "consolidation", "rights", "demerger", "other")
+DIVIDEND_FIT = 0.10  # ex-dividend price (prev close - dividend) within 10% of the close
+RESUMPTION_GAP_DAYS = 30  # calendar days without a trade before a session counts as a resumption
+# An unparsed "other" action (capital reduction, scheme...) is not adjusted, so it does not
+# explain a drop: the drop stays an error until the action is understood.
+SHARE_COUNT_ACTIONS = ("split", "bonus", "consolidation", "rights", "demerger")
+_SPLIT_LIKE = ("split", "consolidation", "bonus")
 _ENTITLEMENT = re.compile(r"-RE\d*$")  # rights entitlements, which decay to zero by design
 
 
@@ -159,22 +164,157 @@ def check_unexplained_price_jumps(
     Phase 1 verification found such jumps for real splits missing from NSE's book-closure
     files (e.g. SHRIRAMFIN, 5x on 2025-01-10). Left unrecorded they corrupt every adjusted
     series, so they block the quality run until the action is supplied."""
-    p = df.dropna(subset=["close", "prev_close"])
-    p = p[(p["prev_close"] > 0) & (p["close"] < (1 - PROBABLE_ACTION_DROP) * p["prev_close"])]
+    p = df.dropna(subset=["close"])
+    if "prev_close" not in p:
+        p = p.assign(prev_close=np.nan)
+    one = p.sort_values(["symbol", "trade_date"]).drop_duplicates(["symbol", "trade_date"])
+    one = one.assign(last_traded_on=one.groupby("symbol")["trade_date"].shift(),
+                     last_close=one.groupby("symbol")["close"].shift())
+    p = p.drop(columns=[c for c in ("last_traded_on", "last_close") if c in p]).merge(
+        one[["symbol", "trade_date", "last_traded_on", "last_close"]], on=["symbol", "trade_date"], how="left")
+    # A drop against NSE's PREVCLOSE, or against the last traded close in the data: after a
+    # suspension NSE may adjust PREVCLOSE for an action no source records (real case:
+    # BESTAGRO, last close 1163.50 on 2023-07-26, PREVCLOSE 667.40 on 2024-04-10).
+    limit = 1 - PROBABLE_ACTION_DROP
+    vs_prev = (p["prev_close"] > 0) & (p["close"] < limit * p["prev_close"])
+    vs_last = (p["last_close"] > 0) & (p["close"] < limit * p["last_close"])
+    p = p[vs_prev.fillna(False) | vs_last.fillna(False)]
     p = p[~p["symbol"].str.contains(_ENTITLEMENT)]
     p = p[[first_session.get(s) != d for s, d in zip(p["symbol"], p["trade_date"])]]
     if p.empty:
         return []
     acts = actions[actions["action_type"].isin(SHARE_COUNT_ACTIONS)] if not actions.empty else actions
+    if not acts.empty and "price_ratio" in acts:
+        # A split/bonus/consolidation without a ratio cannot be applied, so it explains nothing
+        # (real case: Bc "FV SPLT FRM RS 299.92 TO" for HDFCNIFIT, 2024-02-02, text cut off).
+        unusable = acts["action_type"].isin(_SPLIT_LIKE) & acts["price_ratio"].isna()
+        acts = acts[~unusable]
     by_symbol = {s: pd.to_datetime(g["ex_date"]) for s, g in acts.groupby("symbol")} if not acts.empty else {}
+    divs = actions[(actions["action_type"] == "dividend") & actions["cash_amount"].notna()
+                   & (actions["parse_status"] != "needs_review")] if not actions.empty and "cash_amount" in actions \
+        else pd.DataFrame(columns=["symbol", "ex_date", "cash_amount"])
+    div_on = {(s, d): float(c) for s, d, c in zip(divs["symbol"], divs["ex_date"], divs["cash_amount"])}
     out = []
     for r in p.itertuples(index=False):
         ex = by_symbol.get(r.symbol)
         if ex is not None and ((ex - pd.Timestamp(r.trade_date)).abs() <= pd.Timedelta(days=ACTION_SEARCH_DAYS)).any():
             continue
+        ref = r.prev_close if r.prev_close and not pd.isna(r.prev_close) and r.close < limit * r.prev_close \
+            else r.last_close
+        cash = div_on.get((r.symbol, r.trade_date))
+        if cash and r.prev_close > cash and abs(np.log((r.prev_close - cash) / r.close)) <= np.log(1 + DIVIDEND_FIT):
+            # Real case: SETCO 2026-06-02, interim dividend Rs 13: 28.62 - 13 = 15.62, close 15.93;
+            # MCAP shows no share-count change. A price fall, correctly kept in split-adjusted
+            # prices and removed only in total-return mode.
+            out.append(Issue("large_dividend_drop", "info", r.trade_date, r.symbol,
+                             f"close {r.close:g} vs previous close {r.prev_close:g}: dividend Rs {cash:g} on the ex-date "
+                             f"explains it (ex-dividend price {r.prev_close - cash:g})"))
+            continue
+        gap = ""
+        if r.last_traded_on is not None and not pd.isna(r.last_traded_on) and (r.trade_date - r.last_traded_on).days > RESUMPTION_GAP_DAYS:
+            # Not a reason to ignore it: an action (e.g. a capital reduction) can happen while a
+            # stock is suspended, and the previous close is then years old.
+            gap = (f"; first session after {(r.trade_date - r.last_traded_on).days} days without trading (last traded "
+                   f"{r.last_traded_on}): may be price discovery after a suspension, or an action taken meanwhile")
+        basis = (f"previous close {r.prev_close:g}" if ref is r.prev_close
+                 else f"last traded close {r.last_close:g} (NSE previous close {r.prev_close:g})")
         out.append(Issue("probable_unrecorded_action", "error", r.trade_date, r.symbol,
-                         f"close {r.close:g} vs previous close {r.prev_close:g} ({r.prev_close / r.close:.3g}x) "
-                         "with no recorded split/bonus/demerger: supply the corporate action"))
+                         f"close {r.close:g} vs {basis} ({ref / r.close:.3g}x) "
+                         f"with no recorded split/bonus/demerger: supply the corporate action{gap}"))
+    return out
+
+
+ISIN_SEARCH_DAYS = 7
+
+
+def check_isin_changes(df: pd.DataFrame, actions: pd.DataFrame) -> list[Issue]:
+    """Warning when a symbol's ISIN changes with no split, consolidation or bonus within a week.
+
+    A new ISIN usually means a face-value change (split/consolidation); it also follows
+    partly-paid shares becoming fully paid, schemes of arrangement and some re-listings.
+    Before NSE's MCAP file starts (Feb 2024) this is the only official share-count signal
+    besides the Bc files, so an unexplained change is kept visible for review."""
+    if df.empty or "isin" not in df:
+        return []
+    p = df.dropna(subset=["isin"]).sort_values(["symbol", "trade_date"])
+    p = p.drop_duplicates(["symbol", "trade_date"])
+    prev = p.groupby("symbol")["isin"].shift()
+    last = p.groupby("symbol")["trade_date"].shift()
+    ch = p[prev.notna() & (prev != p["isin"])].assign(prev_isin=prev, last_traded_on=last)
+    if ch.empty:
+        return []
+    acts = actions[actions["action_type"].isin(_SPLIT_LIKE)] if not actions.empty else actions
+    if not acts.empty and "price_ratio" in acts:
+        acts = acts[acts["price_ratio"].notna()]  # a split with no ratio explains nothing
+    by_symbol = {s: pd.to_datetime(g["ex_date"]) for s, g in acts.groupby("symbol")} if not acts.empty else {}
+    out = []
+    for r in ch.itertuples(index=False):
+        ex = by_symbol.get(r.symbol)
+        # From a week before the last session with the old ISIN (trading is often suspended
+        # around a consolidation: VERTOZ ex 2025-06-25, new ISIN from 2025-07-11).
+        lo = pd.Timestamp(r.last_traded_on) - pd.Timedelta(days=ISIN_SEARCH_DAYS)
+        hi = pd.Timestamp(r.trade_date) + pd.Timedelta(days=ISIN_SEARCH_DAYS)
+        if ex is not None and ((ex >= lo) & (ex <= hi)).any():
+            continue
+        out.append(Issue("isin_change_unexplained", "warning", r.trade_date, r.symbol,
+                         f"ISIN {r.prev_isin} -> {r.isin} with no recorded split/consolidation/bonus within "
+                         f"{ISIN_SEARCH_DAYS} days"))
+    return out
+
+
+def check_duplicate_actions(actions: pd.DataFrame) -> list[Issue]:
+    """Error when two sources record the same applicable event (same symbol, ex-date, type,
+    ratio and amount). The adjuster applies it once, but the sources must be reconciled."""
+    if actions.empty or "source" not in actions:
+        return []
+    a = actions[actions["parse_status"] != "needs_review"].copy()
+    a["_r"] = a["price_ratio"].astype(float).round(6)
+    a["_c"] = a["cash_amount"].astype(float).round(6)
+    out = []
+    for (sym, ex, typ, _, _), g in a.groupby(["symbol", "ex_date", "action_type", "_r", "_c"], dropna=False):
+        if g["source"].nunique() > 1:
+            out.append(Issue("duplicate_action_across_sources", "error", ex, sym,
+                             f"{typ} recorded by {sorted(g['source'].unique())}"))
+    return out
+
+
+SHARE_CAPITAL_SEVERITY = {
+    "mismatch": ("share_capital_mismatch", "error",
+                 "recorded action's ratio differs from NSE's issue-size/face-value change"),
+    "mcap_only_unconfirmed": ("share_capital_unexplained_face_value_change", "error",
+                              "face value changed in NSE's MCAP file, no recorded action, prices do not confirm"),
+    "recorded_not_in_mcap": ("action_not_in_share_capital", "warning",
+                             "recorded share-count action with no issue-size/face-value change in MCAP"),
+    "issue_change_unexplained": ("share_capital_issue_change_unexplained", "info",
+                                 ("issue size grew 1.2x or more with no recorded action and no matching price "
+                                  "move (QIP, preferential or merger allotment?)")),
+    "matched_by_exchange_adjustment": ("share_capital_partial_entitlement", "info",
+                                       ("issue size grew less than the recorded ratio, NSE's adjusted previous "
+                                        "close confirms the recorded ratio (entitlement partly waived)")),
+    "mcap_only_confirmed": ("share_capital_action_supplied", "info",
+                            "action missing from Bc files supplied from NSE's MCAP face-value change"),
+    "mcap_bonus_inferred": ("share_capital_action_supplied", "info",
+                            "bonus missing from Bc files inferred from MCAP issue size and price move"),
+}
+
+
+def share_capital_issues(report: list[dict]) -> list[Issue]:
+    out = []
+    for r in report:
+        if r["status"] not in SHARE_CAPITAL_SEVERITY:
+            continue
+        check, sev, text = SHARE_CAPITAL_SEVERITY[r["status"]]
+        d = r.get("ex_date") if r.get("ex_date") is not None and not pd.isna(r.get("ex_date")) else r.get("trade_date")
+        facts = []
+        if r.get("fv_before") is not None and not pd.isna(r.get("fv_before")):
+            facts.append(f"face value {r['fv_before']:g} -> {r['fv_after']:g}")
+        if r.get("issue_ratio") is not None and not pd.isna(r.get("issue_ratio")):
+            facts.append(f"issue size x{r['issue_ratio']:.4g}")
+        if r.get("recorded"):
+            facts.append(f"recorded: {r['recorded']}")
+        if r.get("observed_ratio") is not None and not pd.isna(r.get("observed_ratio")):
+            facts.append(f"price move {r['observed_ratio']:.3g}x")
+        out.append(Issue(check, sev, d, r["symbol"], f"{text}; " + "; ".join(facts)))
     return out
 
 
