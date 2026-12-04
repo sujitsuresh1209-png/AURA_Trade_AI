@@ -80,15 +80,18 @@ know whether it was in NIFTY 50 on that date, and account for corporate actions.
 | Holiday vs. missing-data verification (price continuity) | yes | PASS: 66 holidays verified, 7 special weekend sessions found; thresholds unchanged |
 | EOD availability time (configurable, checked via Last-Modified) | yes | PASS: default moved from 18:00 to 23:59 IST on the evidence |
 | Security master across renames and ISIN changes | yes | PASS |
-| Corporate actions: parsing, ex-dates, split/bonus adjustment | yes | PASS after fixes: 384 splits and bonuses agree with prices |
+| Corporate actions: parsing, ex-dates, split/bonus/dividend adjustment, same-day and revised actions | yes | PASS after fixes: 384 splits and bonuses agree with prices; raw prices unchanged by adjustment |
 | Corporate actions: rights, demergers | yes | NOT VERIFIED: method implemented, few cases checkable |
-| Corporate actions: completeness | yes | **FAIL: 24 probable actions missing from NSE's Bc files, incl. SHRIRAMFIN (NIFTY 50)** |
+| Share capital (NSE MCAP) reconciliation | yes | PASS: 4,797 changes since 2024-02-01, 0 mismatches; 10 missing splits/bonuses added from it, incl. SHRIRAMFIN 10→2 |
+| Corporate actions: completeness | yes | **FAIL: of 24 missing actions, 21 resolved from NSE files and 1 explained (dividend); BESTAGRO, GRAUWEIL, LANCER unexplained; capital reductions not adjusted** |
+| NSE corporate-actions export import | yes | NOT VERIFIED: no genuine file available |
 | Point-in-time NIFTY 50 membership | yes | PASS: 2023-01-01 to 2026-12-03, 4 size periods all officially explained |
 | Backtest membership gate | yes | PASS |
-| Validation checks and quality reports | yes | PASS: the checks behaved correctly; the data fails on the missing actions |
-| Tests | 119 passing, 90% line coverage, CI green | n/a |
+| Validation checks and quality reports | yes | PASS for the checks; data: 2023 and 2025 pass, 2024 and 2026 fail (3 errors) |
+| Tests | 162 passing, 87% line coverage, CI green | n/a |
 
-**Phase 1: NOT APPROVED.** Corporate-action completeness needs NSE's corporate-actions
-export, which must be downloaded manually; see
+**Phase 1: NOT APPROVED.** Three critical corporate-action errors remain unexplained, and
+completeness cannot be shown without NSE's corporate-actions export, which must be
+downloaded manually; see
 [PHASE1_VERIFICATION.md](PHASE1_VERIFICATION.md#what-is-needed-to-approve-phase-1).
 Phase 2 does not start until it is approved.
