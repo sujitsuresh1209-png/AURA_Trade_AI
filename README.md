@@ -80,6 +80,16 @@ Build the security master after every price load:
 aura build securities
 ```
 
+Load the share capital next. Rights adjustments need the face value on the ex-date, which
+comes from NSE's daily share capital (face value and issue size, from the MCAP file in the
+PR bundle; available from 2024-02-01) and the security master. Load these **before** the
+corporate actions. Otherwise rights are held as `needs_review` and not adjusted, and the
+ingest logs a warning.
+
+```bash
+aura ingest mcap --start 2024-02-01 --end 2026-12-03
+```
+
 Load corporate actions from NSE's official daily book-closure files. These are downloaded
 from the NSE archive and cached; re-running rebuilds the actions from all cached files:
 
@@ -88,27 +98,14 @@ aura ingest corporate-actions-archive --start 2022-12-01 --end 2026-12-03
 ```
 
 The book-closure files miss some actions (see
-[docs/PHASE1_VERIFICATION.md](docs/PHASE1_VERIFICATION.md)). Three further sources fill
-the gaps. Each is rebuilt independently (the `source` column), and an event held by two
+[docs/PHASE1_VERIFICATION.md](docs/PHASE1_VERIFICATION.md)). Further sources fill the
+gaps. Each is rebuilt independently (the `source` column), and an event held by two
 sources is applied once.
 
 Actions documented by hand from NSE's announcements, each row with its evidence:
 
 ```bash
 aura ingest corporate-actions-supplement
-```
-
-NSE's daily share capital (face value and issue size, from the MCAP file in the same PR
-bundle; available from 2024-02-01). Load it, then reconcile it with the recorded actions.
-This adds price-confirmed actions the Bc files missed and writes
-`reports/share_capital_reconciliation.csv`:
-
-```bash
-aura ingest mcap --start 2024-02-01 --end 2026-12-03
-```
-
-```bash
-aura reconcile share-capital
 ```
 
 NSE's corporate-actions export, downloaded in a browser as described in
@@ -121,7 +118,17 @@ again, and conflicts are stored as `needs_review`. The reports are written to
 aura ingest corporate-actions data/manual/CF-CA-equities.csv
 ```
 
-After loading the export, run `aura reconcile share-capital` again.
+Then reconcile the share capital with the recorded actions. This adds price-confirmed
+actions the other sources missed and writes `reports/share_capital_reconciliation.csv`:
+
+```bash
+aura reconcile share-capital
+```
+
+Some price breaks have no valid adjustment (BSE-listed stocks that resumed after a long
+pause, relistings after a capital reduction, an unvalued demerger). They are listed with
+their evidence in `reference/price_discontinuities.csv`. `get_prices` and the backtest
+universe check refuse any range that spans one.
 
 Load NIFTY 50 membership. You need the current constituent list, plus the change history
 you compiled in `reference/nifty50_changes.csv`:

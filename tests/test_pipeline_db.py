@@ -249,8 +249,8 @@ def test_migration_upgrades_a_version_1_database(db_url):
         assert current_version(c) == 1
         applied = init_schema(c)
         assert applied == ["0002_day_verification.sql", "0003_corporate_action_known_by.sql",
-                           "0004_action_sources_share_capital.sql"]
-        assert current_version(c) == 4
+                           "0004_action_sources_share_capital.sql", "0005_ca_export_rows.sql"]
+        assert current_version(c) == 5
         assert c.execute("SELECT count(*) FROM source_files").fetchone()[0] == 1  # data kept
         assert init_schema(c) == []  # idempotent
 
@@ -336,3 +336,95 @@ def test_supplement_file_loads_documented_actions(conn, tmp_path):
                    "X,2024-01-01,,bonus,2,BONUS 1:1,price_move,\n")
     with pytest.raises(ValueError, match="no evidence"):
         pipeline.ingest_supplement(conn, bad)
+
+
+# --- NSE corporate-actions export: clean-database import ---------------------------------
+
+REAL_EXPORT_ROWS = (
+    '﻿"SYMBOL","COMPANY NAME","SERIES","PURPOSE","FACE VALUE","EX-DATE","RECORD DATE",'
+    '"BOOK CLOSURE START DATE","BOOK CLOSURE END DATE"\n'
+    # Rows copied from the real CF-CA-equities.csv (02-Jan-2023 .. 30-Nov-2026 export).
+    '"833GS2026","GOVERNMENT OF INDIA","GS","Interest Payment","100","05-Jan-2023","07-Jan-2023","-","-"\n'
+    '"AXITA","Axita Cotton Limited","EQ","Buy Back","1","02-Jun-2023","02-Jun-2023","-","-"\n'
+    '"ABINFRA","A B Infrabuild Limited","EQ","Rights 1:5 @ Premium Rs 27.50/-","1","10-Mar-2025","10-Mar-2025","-","-"\n'
+    '"MASFIN","MAS Financial Services Limited","EQ","Bonus 2:1","10","22-Feb-2024","22-Feb-2024","-","-"\n'
+    '"MASFIN","MAS Financial Services Limited","EQ","Bonus 2:1","10","22-Feb-2024","22-Feb-2024","-","-"\n'
+    '"PFIZER","Pfizer Limited","EQ","Dividend - Rs 35 Per Share","10","21-Aug-2024","21-Aug-2024","-","-"\n'
+)
+
+
+def raw_price_checksum(conn):
+    return conn.execute("SELECT count(*), md5(string_agg(md5(t::text), '' ORDER BY trade_date, symbol, series)) "
+                        "FROM eod_prices_raw t").fetchone()
+
+
+def test_export_import_into_a_clean_database(conn, tmp_path):
+    s = settings_for(tmp_path)
+    path = tmp_path / "CF-CA-equities.csv"
+    path.write_bytes(REAL_EXPORT_ROWS.encode("utf-8"))
+    before = path.read_bytes()
+    r = pipeline.ingest_corporate_actions(conn, path, s)
+    assert r["valid"] and r["rows"] == 6
+    assert path.read_bytes() == before  # the input is never modified
+    assert r["rows_by_disposition"] == {"actions": 3, "no_price_effect": 1, "non_equity_series": 1,
+                                        "exact_duplicate": 1}
+    stored = conn.execute("SELECT line, disposition FROM ca_export_rows ORDER BY line").fetchall()
+    assert [ln for ln, _ in stored] == [2, 3, 4, 5, 6, 7]  # every row kept, none dropped
+    acts = conn.execute("SELECT symbol, action_type, cash_amount, price_ratio, parse_status FROM corporate_actions "
+                        "ORDER BY symbol").fetchall()
+    # No MCAP in a clean database: ABINFRA's face value on the ex-date is unknown, so the
+    # rights issue has no issue price (the export's FACE VALUE column, today's 1, is not used).
+    assert acts == [("ABINFRA", "rights", None, None, "needs_review"), ("MASFIN", "bonus", None, 3.0, "parsed"),
+                    ("PFIZER", "dividend", 35.0, None, "parsed")]
+    # Re-importing the same file replaces its rows instead of duplicating them.
+    r2 = pipeline.ingest_corporate_actions(conn, path, s)
+    assert conn.execute("SELECT count(*) FROM ca_export_rows").fetchone()[0] == 6
+    assert conn.execute("SELECT count(*) FROM corporate_actions").fetchone()[0] == 3
+    assert r2["previous_rows_replaced"] == 3
+
+
+def test_export_import_leaves_raw_prices_unchanged(loaded, tmp_path):
+    conn, settings, _, _ = loaded
+    before = raw_price_checksum(conn)
+    path = tmp_path / "CF-CA-equities.csv"
+    path.write_bytes(REAL_EXPORT_ROWS.encode("utf-8"))
+    pipeline.ingest_corporate_actions(conn, path, settings)
+    for sym in ("RELIANCE", "ABC", "DEF"):
+        pipeline.get_prices(conn, sym, adjust="total")
+    assert raw_price_checksum(conn) == before
+
+
+# --- Discontinuities with no valid adjustment (logic test on the synthetic DEF series) -----
+
+def discontinuity_file(tmp_path, symbol="DEF"):
+    p = tmp_path / "price_discontinuities.csv"
+    p.write_text("symbol,symbol_before,last_session_before,first_session_after,kind,evidence\n"
+                 f"{symbol},,2024-07-09,2024-07-10,unexplained_suspension_jump,test row\n")
+    return p
+
+
+def test_get_prices_refuses_a_range_across_a_listed_discontinuity(loaded, tmp_path):
+    from aura.data.discontinuities import PriceDiscontinuityError
+
+    conn = loaded[0]
+    path = discontinuity_file(tmp_path)
+    with pytest.raises(PriceDiscontinuityError, match="DEF 2024-07-09 -> 2024-07-10"):
+        pipeline.get_prices(conn, "DEF", discontinuities_path=path)
+    assert len(pipeline.get_prices(conn, "DEF", start=date(2024, 7, 10), discontinuities_path=path)) == 3
+    assert len(pipeline.get_prices(conn, "DEF", end=date(2024, 7, 9), discontinuities_path=path)) == 6
+    assert len(pipeline.get_prices(conn, "DEF", discontinuities_path=path, allow_discontinuities=True)) == 9
+    assert len(pipeline.get_prices(conn, "RELIANCE", discontinuities_path=path)) == 9  # other stocks unaffected
+
+
+def test_backtest_gate_refuses_a_member_with_a_listed_discontinuity(loaded, tmp_path):
+    from aura.data.discontinuities import PriceDiscontinuityError
+
+    conn = loaded[0]
+    m = pipeline.load_membership_object(conn, "NIFTY 50")
+    path = discontinuity_file(tmp_path)
+    with pytest.raises(PriceDiscontinuityError, match="DEF"):
+        pipeline.assert_no_member_discontinuity(conn, m, date(2024, 7, 1), date(2024, 7, 12), path)
+    pipeline.assert_no_member_discontinuity(conn, m, date(2024, 7, 1), date(2024, 7, 9), path)
+    # FILL00 is not an index member: its discontinuity does not block an index backtest.
+    pipeline.assert_no_member_discontinuity(conn, m, date(2024, 7, 1), date(2024, 7, 12),
+                                            discontinuity_file(tmp_path, "FILL00"))

@@ -81,17 +81,17 @@ know whether it was in NIFTY 50 on that date, and account for corporate actions.
 | EOD availability time (configurable, checked via Last-Modified) | yes | PASS: default moved from 18:00 to 23:59 IST on the evidence |
 | Security master across renames and ISIN changes | yes | PASS |
 | Corporate actions: parsing, ex-dates, split/bonus/dividend adjustment, same-day and revised actions | yes | PASS after fixes: 384 splits and bonuses agree with prices; raw prices unchanged by adjustment |
-| Corporate actions: rights, demergers | yes | NOT VERIFIED: method implemented, few cases checkable |
+| Corporate actions: rights, demergers | yes | NOT VERIFIED: TERP with dated face values (26 of 28 checkable rights agree); demergers valued from the Special Pre-Open price; no independent figures |
 | Share capital (NSE MCAP) reconciliation | yes | PASS: 4,797 changes since 2024-02-01, 0 mismatches; 10 missing splits/bonuses added from it, incl. SHRIRAMFIN 10→2 |
-| Corporate actions: completeness | yes | **FAIL: of 24 missing actions, 21 resolved from NSE files and 1 explained (dividend); BESTAGRO, GRAUWEIL, LANCER unexplained; capital reductions not adjusted** |
-| NSE corporate-actions export import | yes | NOT VERIFIED: no genuine file available |
+| Corporate actions: completeness | yes | **FAIL: BESTAGRO, GRAUWEIL, LANCER unexplained by NSE records (BSE-listed, permitted to trade); excluded from backtests with 13 capital-reduction relistings and UEL's 2024 demerger** |
+| NSE corporate-actions export import | yes | PASS: 9,283 genuine rows validated and reconciled; 95 actions added; clean-database rebuild identical |
 | Point-in-time NIFTY 50 membership | yes | PASS: 2023-01-01 to 2026-12-03, 4 size periods all officially explained |
 | Backtest membership gate | yes | PASS |
 | Validation checks and quality reports | yes | PASS for the checks; data: 2023 and 2025 pass, 2024 and 2026 fail (3 errors) |
-| Tests | 162 passing, 87% line coverage, CI green | n/a |
+| Tests | 192 passing, 88% line coverage | n/a |
 
-**Phase 1: NOT APPROVED.** Three critical corporate-action errors remain unexplained, and
-completeness cannot be shown without NSE's corporate-actions export, which must be
-downloaded manually; see
+**Phase 1: NOT APPROVED.** Three critical corporate-action errors remain unexplained by NSE
+records (they are excluded from backtests in code), and rights and demerger adjustments
+are not independently verified. Whether to accept that is the user's decision; see
 [PHASE1_VERIFICATION.md](PHASE1_VERIFICATION.md#what-is-needed-to-approve-phase-1).
 Phase 2 does not start until it is approved.

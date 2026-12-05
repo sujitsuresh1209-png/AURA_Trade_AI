@@ -26,6 +26,7 @@ Independent checks of a parsed ratio (Phase 1 real-data verification, 2023-2026)
 
 from __future__ import annotations
 
+import bisect
 import logging
 from dataclasses import dataclass
 
@@ -135,9 +136,10 @@ def share_count_adjustments(prices: pd.DataFrame, actions: pd.DataFrame) -> list
             by_open = _agrees_with_move(ratio, prev_close / ex_open)
             if by_open:
                 by_prices, observed = True, prev_close / ex_open
-        if act.get("parse_status") == "needs_review" and method == "parsed" and not (agrees or by_prices):
-            # An unconfirmed action (e.g. withdrawn by NSE before its date) is not applied unless
-            # the prices show it happened.
+        if act.get("parse_status") == "needs_review" and method in ("parsed", "rights_terp") \
+                and not (agrees or by_prices):
+            # An unconfirmed action (e.g. withdrawn by NSE before its date, or a rights issue
+            # whose price conflicts between sources) is not applied unless the prices show it.
             log.warning("skipping unconfirmed %s for %s on %s", act["action_type"], act.get("symbol"), ex)
             continue
         out.append(AppliedAdjustment(ex, act["action_type"], ratio, method, imp, agrees, observed, by_prices))
@@ -193,27 +195,85 @@ def assert_unadjusted(prices: pd.DataFrame, adjustments: list[AppliedAdjustment]
 SOURCE_PRIORITY = {"nse_bc": 0, "nse_corporate_actions_export": 1, "nse_announcement": 2, "nse_mcap": 3}
 
 
-def dedupe_across_sources(actions: pd.DataFrame) -> pd.DataFrame:
-    """Drop an action that another source already records with the same effect.
+EXPORT_SOURCE = "nse_corporate_actions_export"
 
-    The same event can be held from two sources (Bc files, the NSE export, MCAP). Rows with
-    the same ex-date, type, ratio and amount but different sources are one event and are
-    applied once (the reconciliation steps avoid inserting such duplicates; this is the
-    guard). Identical rows within one source are kept: e.g. an interim and a special
-    dividend of the same amount on one day are two payments."""
+
+def _first_session(sessions, d):
+    """First trading date on or after ``d`` (``d`` itself without sessions or past the end)."""
+    if not sessions:
+        return d
+    i = bisect.bisect_left(sessions, d)
+    return sessions[i] if i < len(sessions) else d
+
+
+def _export_dividends_first(actions: pd.DataFrame) -> pd.DataFrame:
+    """On an ex-date where the NSE export supplies confirmed dividend rows, those rows replace
+    every other source's dividends for that date.
+
+    Export dividend rows are stored only where the export adds to or corrects the Bc file
+    (``reconcile_export``): the Bc amount was unreadable, or the Bc file listed one dividend
+    twice, once restated after a split or bonus (INDIAGLYCO 2025-09-23, KOTYARK 2026-08-14).
+    Conflicts the export cannot settle are stored as needs_review and replace nothing."""
+    if "parse_status" not in actions:
+        return actions
+    div = actions["action_type"] == "dividend"
+    exp = div & (actions["source"] == EXPORT_SOURCE) & (actions["parse_status"] != "needs_review") \
+        & actions["cash_amount"].notna()
+    sym = actions["symbol"] if "symbol" in actions else pd.Series("", index=actions.index)
+    keys = set(zip(sym[exp], actions.loc[exp, "ex_date"]))
+    if not keys:
+        return actions
+    on_key = pd.Series([k in keys for k in zip(sym, actions["ex_date"])], index=actions.index)
+    drop = div & ~exp & on_key & (actions["source"] != EXPORT_SOURCE)
+    for _, r in actions[drop].iterrows():
+        log.info("dividend %s on %s from %s replaced by the NSE export", r.get("purpose_raw"), r["ex_date"],
+                 r["source"])
+    return actions[~drop]
+
+
+def dedupe_across_sources(actions: pd.DataFrame, sessions=None) -> pd.DataFrame:
+    """Apply each event once when several sources record it.
+
+    The same event can be held from several sources (Bc files, the NSE export, MCAP,
+    announcements).
+
+    * Share-count events (split, bonus, consolidation, rights, demerger): on one ex-date,
+      one source supplies each action type. With ``sessions`` (the security's trading dates,
+      sorted), ex-dates falling before the same first session count as one date: an official
+      ex-date inside a trading suspension and a date inferred from the first session after it
+      are one event (real: DOLPHIN split, 2024-01-25 and 2024-01-29). Its rows are kept and the other sources' rows
+      dropped, whatever their values: a conflicting second version of a split must never be
+      applied on top of the first. The source chosen has a usable value (ratio or issue
+      price) and is confirmed (not needs_review) if any is, then the higher priority.
+    * Dividends: rows with the same ex-date and amount from different sources are one
+      payment. Identical rows within one source are kept: an interim and a special dividend
+      of the same amount on one day are two payments.
+    """
     if actions.empty or "source" not in actions:
         return actions
+    actions = _export_dividends_first(actions)
     a = actions.copy()
     a["_k_ratio"] = a["price_ratio"].astype(float).round(6) if "price_ratio" in a else np.nan
     a["_k_cash"] = a["cash_amount"].astype(float).round(6) if "cash_amount" in a else np.nan
     a["_prio"] = a["source"].map(SOURCE_PRIORITY).fillna(9)
     a["_review"] = (a["parse_status"] == "needs_review") if "parse_status" in a else False
-    a = a.sort_values(["_review", "_prio"])
-    keys = ["ex_date", "action_type", "_k_ratio", "_k_cash"]
+    rights = a["action_type"] == "rights"
+    a["_novalue"] = np.where(rights, a["_k_cash"].isna(), a["_k_ratio"].isna())
+    a = a.sort_values(["_novalue", "_review", "_prio"], kind="stable")
     keep = []
     seen: dict[tuple, str] = {}
+    chosen: dict[tuple, str] = {}
     for idx, r in a.iterrows():
-        k = tuple(None if pd.isna(r[c]) else r[c] for c in keys)
+        if r["action_type"] in SHARE_COUNT_TYPES:
+            k = (_first_session(sessions, r["ex_date"]), r["action_type"])
+            src = chosen.setdefault(k, r["source"])
+            if src != r["source"]:
+                log.warning("%s on %s held from %s and %s: applied once, from %s", r["action_type"],
+                            r["ex_date"], src, r["source"], src)
+                continue
+            keep.append(idx)
+            continue
+        k = tuple(None if pd.isna(r[c]) else r[c] for c in ["ex_date", "action_type", "_k_ratio", "_k_cash"])
         if k in seen and seen[k] != r["source"]:
             log.warning("duplicate %s on %s from %s and %s: applied once", r["action_type"], r["ex_date"],
                         seen[k], r["source"])
@@ -242,7 +302,7 @@ def adjust_prices(
     dates = p["trade_date"].to_numpy()
 
     if mode != "none" and not actions.empty:
-        actions = dedupe_across_sources(actions)
+        actions = dedupe_across_sources(actions, sessions=sorted(p["trade_date"]))
         adjustments = share_count_adjustments(p, actions)
         if check_unadjusted:
             assert_unadjusted(p, adjustments)

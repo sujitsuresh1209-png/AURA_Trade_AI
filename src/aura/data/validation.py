@@ -267,7 +267,10 @@ def check_duplicate_actions(actions: pd.DataFrame) -> list[Issue]:
     ratio and amount). The adjuster applies it once, but the sources must be reconciled."""
     if actions.empty or "source" not in actions:
         return []
-    a = actions[actions["parse_status"] != "needs_review"].copy()
+    from aura.data.adjust import _export_dividends_first
+
+    a = _export_dividends_first(actions)  # as the adjuster: export dividends replace Bc ones
+    a = a[a["parse_status"] != "needs_review"].copy()
     a["_r"] = a["price_ratio"].astype(float).round(6)
     a["_c"] = a["cash_amount"].astype(float).round(6)
     out = []
@@ -276,6 +279,38 @@ def check_duplicate_actions(actions: pd.DataFrame) -> list[Issue]:
             out.append(Issue("duplicate_action_across_sources", "error", ex, sym,
                              f"{typ} recorded by {sorted(g['source'].unique())}"))
     return out
+
+
+def check_source_conflicts(actions: pd.DataFrame) -> list[Issue]:
+    """Warning for each event that NSE's export and another source record differently and
+    that could not be settled (the export row is held as needs_review and not applied).
+
+    The other source's version is the one applied; the warning says so, with both values,
+    so a wrong amount or date can be corrected by hand."""
+    if actions.empty or "source" not in actions:
+        return []
+    exp = actions[(actions["source"] == "nse_corporate_actions_export") & (actions["parse_status"] == "needs_review")]
+    others = actions[actions["source"] != "nse_corporate_actions_export"]
+    out = []
+    for _, e in exp.iterrows():
+        near = others[(others["symbol"] == e["symbol"]) & (others["action_type"] == e["action_type"])
+                      & ((others["ex_date"] - e["ex_date"]).apply(lambda d: abs(d.days)) <= 3)]
+        if near.empty:
+            continue
+        held = "; ".join(f"{r['source']} {r['ex_date']} {r['purpose_raw']!r} "
+                         f"({_fmt_value(r)}, {r['parse_status']})" for _, r in near.iterrows())
+        out.append(Issue("action_source_conflict", "warning", e["ex_date"], e["symbol"],
+                         f"{e['action_type']}: NSE export {e['ex_date']} {e['purpose_raw']!r} ({_fmt_value(e)}) "
+                         f"vs {held}; the export version is not applied"))
+    return out
+
+
+def _fmt_value(r) -> str:
+    for c in ("price_ratio", "cash_amount"):
+        v = r.get(c)
+        if v is not None and not pd.isna(v):
+            return f"{c.split('_')[0]} {float(v):g}"
+    return "no value"
 
 
 SHARE_CAPITAL_SEVERITY = {

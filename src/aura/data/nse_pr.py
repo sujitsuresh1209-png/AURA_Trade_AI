@@ -171,6 +171,7 @@ RELIST_WINDOW = timedelta(days=10)
 
 
 EQUITY_LIST_URL = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
+_NEEDS_FV = re.compile(r"\brights?(?=\b|\d)|%", re.IGNORECASE)
 _FROM_FV = re.compile(r"(?:split|consolidation).*?from\s*(?:rs\.?|re\.?)?\s*(\d+(?:\.\d+)?)", re.IGNORECASE)
 
 
@@ -196,7 +197,8 @@ def fetch_equity_list(client: PoliteClient, raw_dir: Path, on: date) -> Path:
     return dest
 
 
-def resolve_actions(files, stats: dict | None = None, face_values: dict[str, float] | None = None) -> list[CorporateAction]:
+def resolve_actions(files, stats: dict | None = None, face_values: dict[str, float] | None = None,
+                    face_value_on=None) -> list[CorporateAction]:
     """Structured equity actions from a set of Bc files, ``files`` being (file_date, frame) pairs.
 
     Real-data rules (Phase 1 verification, Bc files 2022-12..2026-12):
@@ -211,8 +213,11 @@ def resolve_actions(files, stats: dict | None = None, face_values: dict[str, flo
       symbol and purpose is listed again with another date, the withdrawn listing is dropped
       (superseded); otherwise it is kept as ``needs_review`` (probably cancelled).
     * Rights need the issue price (face value + premium) but Bc files give only the premium.
-      The face value on the ex-date is the "from" value of the next split or consolidation,
-      else the current value in ``face_values`` (NSE's EQUITY_L.csv). Unknown -> needs_review.
+      With ``face_value_on(symbol, date)`` (a ``FaceValueHistory`` lookup), the face value
+      is used only when it is MCAP-backed (``FaceValueAt.reliable``); otherwise the issue
+      price is unknown and the rights issue is needs_review (no TERP is computed). Without
+      it (legacy): the "from" value of the next split or consolidation in the Bc files, else
+      the current value in ``face_values`` (NSE's EQUITY_L.csv).
     * When no file publishes an ex-date, the record date is used but the action is marked
       ``needs_review``: in the real files the ex-date differs from the record date in 527 of
       6,045 actions (settlement holidays, record dates on non-trading days, the T+1 rollout).
@@ -264,6 +269,23 @@ def resolve_actions(files, stats: dict | None = None, face_values: dict[str, flo
                 if k2 != k and set(sig[k]) & set(sig[k2]) and ex2 > ex \
                         and first < min(o[0] for o in obs2) <= ex + RELIST_WINDOW:
                     moved.add(k)
+    # The same purpose text relisted with a later date the same way, whatever the action
+    # (real cases: dividends PRECAM 18->19/07/2024, LLOYDSENT 22->25/08/2025, DIAMINESQ
+    # 25->28/08/2025; NSE's corporate-actions export lists only the later date). The
+    # withdrawal rule misses these: no Bc file fell between the old listing and its ex-date
+    # (17/07/2024 was a holiday), or the ex-date's own file still listed it.
+    by_purpose: dict[tuple, list[tuple]] = {}
+    for k in resolved:
+        by_purpose.setdefault((k[0], " ".join(k[2].split()).upper()), []).append(k)
+    for keys in by_purpose.values():
+        for k in keys:
+            obs, ex = resolved[k][0], resolved[k][1]
+            first = min(o[0] for o in obs)
+            for k2 in keys:
+                obs2, ex2 = resolved[k2][0], resolved[k2][1]
+                if k2 != k and timedelta(0) < ex2 - ex <= RELIST_WINDOW \
+                        and first < min(o[0] for o in obs2) <= ex + RELIST_WINDOW:
+                    moved.add(k)
     if stats is not None:
         stats.update(superseded=0, withdrawn=0)
     fv_changes: dict[str, list[tuple[date, float]]] = {}
@@ -272,6 +294,9 @@ def resolve_actions(files, stats: dict | None = None, face_values: dict[str, flo
             fv_changes.setdefault(k[0], []).append((ex, float(m.group(1))))
 
     def fv_on(symbol: str, d: date) -> float | None:
+        if face_value_on is not None:
+            at = face_value_on(symbol, d)
+            return at.value if at is not None and at.reliable else None
         later = sorted(c for c in fv_changes.get(symbol, []) if c[0] > d)
         if later:
             return later[0][1]
@@ -292,7 +317,8 @@ def resolve_actions(files, stats: dict | None = None, face_values: dict[str, flo
         review = not has_ex or withdrawn
         for a in parse_purpose(
             expand_nse_abbreviations(purpose), symbol=symbol, series="EQ", ex_date=ex, record_date=record,
-            face_value=fv_on(symbol, ex),
+            # Only rights (issue price) and percentage dividends use the face value.
+            face_value=fv_on(symbol, ex) if _NEEDS_FV.search(expand_nse_abbreviations(purpose)) else None,
         ):
             d = {**a.to_dict(), "purpose_raw": purpose, "known_by": known_by, "source": "nse_bc"}
             # "2,50" may be a decimal comma (2.50) or a split number: never guess an amount.

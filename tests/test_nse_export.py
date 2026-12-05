@@ -1,7 +1,8 @@
 """CF-CA export validation, parsing and reconciliation.
 
-These are format and logic tests on hand-written CSV text. They are not evidence that a
-real NSE export has been validated: the real file has not yet been provided."""
+These are format and logic tests on hand-written CSV text, not evidence about the real
+export. Tests built from rows of the real file (CF-CA-equities.csv, 9,283 rows) are in
+test_real_export_cases.py; the real-data results are in docs/PHASE1_VERIFICATION.md."""
 from datetime import date
 
 import pandas as pd

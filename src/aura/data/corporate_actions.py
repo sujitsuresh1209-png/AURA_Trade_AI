@@ -41,7 +41,8 @@ _CONSOLIDATION_RE = re.compile(
 )
 _BONUS_RE = re.compile(rf"bonus\s*(?:issue)?\s*{NUM}\s*:\s*{NUM}", re.IGNORECASE)
 _RIGHTS_RE = re.compile(
-    rf"rights\s*(?:issue)?\s*{NUM}\s*:\s*{NUM}(?:.*?premium\s*(?:of\s*)?{_RS}?{NUM})?",
+    # The currency is optional: "Rights 1:9 @ Premium 91" (real RELTD 2026-06-08 export row).
+    rf"rights\s*(?:issue)?\s*{NUM}\s*:\s*{NUM}(?:.*?premium\s*(?:of\s*)?(?:{_RS})?{NUM})?",
     re.IGNORECASE,
 )
 _DIVIDEND_RE = re.compile(rf"dividend\s*-?\s*{_RS}{NUM}", re.IGNORECASE)
@@ -52,7 +53,10 @@ _OTHER_PRICE_EVENTS_RE = re.compile(
 )
 _AMOUNT_RE = re.compile(r"\b(?:rs|re)\.?\s*-?\s*\d", re.IGNORECASE)
 _IGNORABLE_RE = re.compile(
-    r"annual general meeting|agm|egm|interest payment|redemption|distribution|buy\s*back|"
+    # "Extra Ordinary", "Extra-Ordinary", "Extra- Ordinary", "Extra Oridinary" (all real export
+    # rows), and "Extra Annual General Meeting".
+    r"annual general meeting|agm|egm|extra[\s-]*or\w*\s+general\s+meeting|interest payment|redemption|"
+    r"distribution|buy\s*back|"
     r"income distribution",
     re.IGNORECASE,
 )
@@ -93,7 +97,9 @@ def _dividend_amounts(text: str) -> list[float]:
     # A further amount follows "&" or "/" (currency optional), or a bare space before a
     # currency ("Re 0.75 Re 0.75", real SARDAEN 2023-09-08).
     cont = rf"(?:\s*[&/]\s*(?:{_RS})?|\s+{_RS})\d+(?:\.\d+)?(?!\s*:)"
-    for m in re.finditer(rf"dividend\s*-?\s*{_RS}{NUM}((?:{cont})*)", text, re.IGNORECASE):
+    # "Special Dividend Of Rs 100" (real PFIZER 2025-07-09 export row); a doubled currency
+    # "Rs  Re 1" (real TIRUMALCHM 2024-07-16 export row).
+    for m in re.finditer(rf"dividend\s*(?:of\s*)?-?\s*(?:{_RS})+{NUM}((?:{cont})*)", text, re.IGNORECASE):
         amounts.append(float(m.group(1)))
         amounts += [float(x) for x in re.findall(r"\d+(?:\.\d+)?", m.group(2))]
     return amounts
@@ -118,7 +124,8 @@ _NSE_ABBREVIATIONS = [
     (r"\bFNLDIV\b", "Final Dividend"),
     (r"\b(?:DIV|DV)\b", "Dividend"),
     (r"\b(?:RGHTS|RGTS)\b", "Rights"),
-    (r"\bPRM\b", "Premium"),
+    # Glued forms: "RGTS 33:98PRM RS 24.30" (SAKUMA 2024), "RIGHTS110:100@PRMRS1.75" (GAL 2022).
+    (r"(?<![A-Za-z])PRM(?=\b|RS|RE|\d)", " Premium "),
     (r"\bCAP\s+RED\b", "Capital Reduction"),
 ]
 

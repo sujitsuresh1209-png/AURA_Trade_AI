@@ -32,6 +32,7 @@ from aura.data.securities import SymbolResolver, build_security_master_from_span
 from aura.data.validation import (
     Issue,
     check_duplicate_actions,
+    check_source_conflicts,
     check_isin_changes,
     check_unexplained_price_jumps,
     share_capital_issues,
@@ -161,13 +162,114 @@ def verify_calendar(conn: psycopg.Connection, settings: Settings | None = None) 
     return counts
 
 
+class SecurityKeys:
+    """Identify securities across symbol changes, from the security master.
+
+    NSE's corporate-actions export names each company by its symbol *today* (TMPV, MONTEIL,
+    HEGAM); the Bc files and the price data use the symbol of the day (TATAMOTORS, LAL,
+    HEG). Actions are stored under the symbol of their ex-date."""
+
+    def __init__(self, master: pd.DataFrame):
+        self.master = master
+        self.resolver = SymbolResolver(master) if not master.empty else None
+        self._spans = {s: g for s, g in master.groupby("symbol")} if not master.empty else {}
+        self._by_sec = master.groupby("security_id")["symbol"].apply(lambda x: list(dict.fromkeys(x))).to_dict() \
+            if not master.empty else {}
+
+    def key(self, symbol: str, d: date):
+        sid = self.resolver.resolve(symbol, d) if self.resolver else None
+        return int(sid) if sid is not None else f"symbol:{symbol}"
+
+    def symbols_of(self, symbol: str, d: date) -> list[str]:
+        sid = self.resolver.resolve(symbol, d) if self.resolver else None
+        return [symbol] + [s for s in self._by_sec.get(sid, []) if s != symbol]
+
+    def current_to_at(self, symbol: str, d: date) -> tuple[str, int | None]:
+        """Today's symbol -> (symbol traded under on ``d``, security_id)."""
+        spans = self._spans.get(symbol)
+        if spans is None:
+            return symbol, None
+        sid = int(spans.sort_values("last_date").iloc[-1]["security_id"])  # the symbol's current holder
+        return (self.resolver.symbol_on(sid, d) or symbol), sid
+
+
+def session_lookup(conn: psycopg.Connection, keys: SecurityKeys):
+    """``session_of(symbol, d)``: the security's first trading session on or after ``d``."""
+    import bisect
+
+    cache: dict[tuple, list] = {}
+
+    def session_of(symbol: str, d: date):
+        syms = tuple(keys.symbols_of(symbol, d))
+        if syms not in cache:
+            cache[syms] = sorted(r[0] for r in conn.execute(
+                "SELECT DISTINCT trade_date FROM eod_prices_raw WHERE symbol = ANY(%s)", (list(syms),)))
+        ss = cache[syms]
+        i = bisect.bisect_left(ss, d)
+        return ss[i] if i < len(ss) else None
+
+    return session_of
+
+
+def face_value_history(conn: psycopg.Connection, keys: SecurityKeys,
+                       extra_actions: pd.DataFrame | None = None):
+    """``FaceValueHistory`` from MCAP, every held split/consolidation (all sources), the
+    stored export rows, and ``extra_actions`` (actions about to be stored)."""
+    from aura.data.face_value import FaceValueHistory, fv_changes_from_actions
+
+    held = repo.load_corporate_actions(conn)
+    export_rows = conn.execute(
+        "SELECT symbol_at_ex_date, ex_date, purpose FROM ca_export_rows "
+        "WHERE disposition = 'actions' AND symbol_at_ex_date IS NOT NULL "
+        "AND (purpose ILIKE '%%split%%' OR purpose ILIKE '%%consolidation%%')"
+    ).fetchall()
+    exp = pd.DataFrame(
+        [(s, d, p, "split" if "split" in p.lower() else "consolidation", "nse_corporate_actions_export")
+         for s, d, p in export_rows],
+        columns=["symbol", "ex_date", "purpose_raw", "action_type", "source"])
+    frames = [f for f in (held, exp, extra_actions) if f is not None and not f.empty]
+    allacts = pd.concat([f[["symbol", "ex_date", "purpose_raw", "action_type", "source"]] for f in frames],
+                        ignore_index=True) if frames else pd.DataFrame(
+        columns=["symbol", "ex_date", "purpose_raw", "action_type", "source"])
+    sc = repo.load_share_capital(conn)
+    return FaceValueHistory(sc[["trade_date", "symbol", "face_value"]], fv_changes_from_actions(allacts),
+                            symbols_of=keys.symbols_of)
+
+
+def warn_if_no_face_value_evidence(conn: psycopg.Connection, actions) -> int:
+    """Rights issues are priced only with an MCAP-backed face value, so loading actions
+    before ``aura build securities`` and ``aura ingest mcap`` leaves them needs_review. Say
+    so loudly; returns the number of rights issues left without an issue price."""
+    unpriced = sum(a.action_type == "rights" and a.cash_amount is None for a in actions)
+    empty = [name for name, sql in (("share_capital (aura ingest mcap)", "SELECT 1 FROM share_capital LIMIT 1"),
+                                    ("security_listings (aura build securities)",
+                                     "SELECT 1 FROM security_listings LIMIT 1"))
+             if conn.execute(sql).fetchone() is None]
+    if unpriced and empty:
+        log.warning("%d rights issue(s) have no issue price because %s is empty: load it, then re-run "
+                    "this ingest", unpriced, " and ".join(empty))
+    return unpriced
+
+
 def ingest_corporate_actions(conn: psycopg.Connection, path: Path, settings: Settings) -> dict:
     """Validate, parse and reconcile an NSE corporate-actions export (CF-CA-equities*.csv).
 
-    The file is never modified. Nothing is stored unless validation passes. Export actions
-    that duplicate a held action (Bc or MCAP) are not inserted; conflicting ones are
-    inserted as needs_review. Reports go to reports/ca_export_validation.txt and
-    reports/ca_export_reconciliation.csv."""
+    * The file is never modified; a pristine copy is archived. Nothing is stored unless
+      validation passes.
+    * Every row of the file is stored in ``ca_export_rows`` with its disposition (actions,
+      meeting/buyback, non-equity series, exact duplicate, unusable) and, for actions, how it
+      reconciled with the held sources (Bc, MCAP, announcements).
+    * Export symbols are today's symbols; each action is matched, and stored, under the
+      symbol its security traded under on the ex-date.
+    * Only export actions that add something go into ``corporate_actions``: events no other
+      source holds, confirmations of events held as needs_review, and conflicts (stored as
+      needs_review, never applied unless prices confirm them). An event already held is not
+      inserted again, so nothing is adjusted twice.
+    * Rights issues are priced with the face value on the ex-date from MCAP, never the
+      export's FACE VALUE column (today's value).
+
+    Reports: reports/ca_export_validation.txt, ca_export_reconciliation.csv,
+    ca_export_rows.csv."""
     from aura.data import nse_export
 
     reports = settings.reports_dir
@@ -178,7 +280,29 @@ def ingest_corporate_actions(conn: psycopg.Connection, path: Path, settings: Set
     if not v.ok:
         return result
     archived = nse_export.archive_copy(path, settings.raw_dir)
-    parsed = nse_export.parse_export(path)
+    keys = SecurityKeys(repo.load_security_master(conn))
+
+    # Pass 1 (no face values): the export's own splits and consolidations, under the
+    # symbol of their ex-date, so rights after them are priced with the right face value.
+    first = nse_export.parse_export(path)
+    fv_acts = pd.DataFrame([
+        {**a.to_dict(), "symbol": keys.current_to_at(a.symbol, a.ex_date)[0]}
+        for a in first.actions if a.action_type in ("split", "consolidation")
+    ])
+    history = face_value_history(conn, keys, fv_acts)
+
+    def fv_on(symbol: str, d: date):
+        return history.on(keys.current_to_at(symbol, d)[0], d)
+
+    parsed = nse_export.parse_export(path, face_value_on=fv_on)
+    warn_if_no_face_value_evidence(conn, parsed.actions)
+    actions: list[CorporateAction] = []
+    line_of: dict[int, int] = {}
+    for a, line in zip(parsed.actions, parsed.action_lines):
+        at, _ = keys.current_to_at(a.symbol, a.ex_date)
+        b = CorporateAction(**{**a.to_dict(), "symbol": at})
+        actions.append(b)
+        line_of[id(b)] = line
     lo, hi = v.ex_date_range
     held = repo.load_corporate_actions(conn)
     # Re-ingesting an export replaces earlier export rows in its date range only.
@@ -186,18 +310,47 @@ def ingest_corporate_actions(conn: psycopg.Connection, path: Path, settings: Set
         "DELETE FROM corporate_actions WHERE source = %s AND ex_date BETWEEN %s AND %s",
         (nse_export.SOURCE, lo, hi),
     ).rowcount if lo else 0
-    report, insert = nse_export.reconcile_export(parsed.actions, held)
+    report, insert = nse_export.reconcile_export(actions, held, key_of=keys.key, line_of=line_of,
+                                                 session_of=session_lookup(conn, keys))
     inserted = repo.insert_corporate_actions(conn, insert)
+
+    # Every row of the file, with its disposition and reconciliation.
+    rec_by_line: dict[int, dict] = {}
+    for r in report:
+        for ln in r.get("export_lines", []):
+            rec_by_line.setdefault(ln, r)
+    stored = []
+    for r in parsed.rows:
+        try:
+            exd = nse_export._parse_date(r["ex_date"])
+        except ValueError:
+            exd = None
+        at, sid = keys.current_to_at(r["symbol"], exd) if exd else (None, None)
+        rr = rec_by_line.get(r["line"], {})
+        stored.append(dict(
+            file_sha256=v.sha256, line=r["line"], symbol=r["symbol"], symbol_at_ex_date=at, security_id=sid,
+            company_name=r.get("company_name"), series=r["series"], purpose=r["purpose"],
+            face_value_current=r["face_value_current"], ex_date=exd, record_date=r.get("record_date"),
+            disposition=r["disposition"], actions=r["actions"], reconciliation=rr.get("status"),
+            held_source=rr.get("held_source"), held_ex_date=rr.get("held_ex_date"), note=r["note"]))
+    conn.execute("DELETE FROM ca_export_rows WHERE file_sha256 = %s", (v.sha256,))
+    with conn.cursor() as cur:
+        cols = list(stored[0]) if stored else []
+        for d in stored:
+            cur.execute(f"INSERT INTO ca_export_rows ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))})",
+                        [None if (isinstance(x, float) and pd.isna(x)) else x for x in d.values()])
     conn.commit()
     rep = pd.DataFrame(report)
     rep.to_csv(reports / "ca_export_reconciliation.csv", index=False)
+    pd.DataFrame(stored).to_csv(reports / "ca_export_rows.csv", index=False)
     if parsed.unusable:
         pd.DataFrame(parsed.unusable, columns=["line", "reason"]).to_csv(reports / "ca_export_unusable_rows.csv",
                                                                          index=False)
+    dispositions = pd.Series([r["disposition"] for r in parsed.rows]).value_counts().to_dict()
     result.update(
         archived=str(archived), actions=len(parsed.actions), non_equity_rows=parsed.non_equity_rows,
         unusable_rows=len(parsed.unusable), duplicate_rows=parsed.duplicate_rows_dropped,
-        previous_rows_replaced=removed, inserted=inserted,
+        previous_rows_replaced=removed, inserted=inserted, rows_by_disposition=dispositions,
         needs_review=sum(a.parse_status == "needs_review" for a in insert),
         **(rep["status"].value_counts().to_dict() if not rep.empty else {}),
     )
@@ -234,7 +387,14 @@ def ingest_corporate_actions_archive(
         log.warning("NSE equity list unavailable (%s): rights issue prices unknown", e)
         face_values = {}
     stats: dict = {}
-    actions = nse_pr.resolve_actions(frames, stats, face_values)
+    # Pass 1 finds the Bc splits and consolidations; pass 2 prices rights issues with the face
+    # value on the ex-date, backed by MCAP (never today's face value; see aura.data.face_value).
+    first = nse_pr.resolve_actions(frames, {}, face_values)
+    keys = SecurityKeys(repo.load_security_master(conn))
+    history = face_value_history(conn, keys, pd.DataFrame([a.to_dict() for a in first
+                                                           if a.action_type in ("split", "consolidation")]))
+    actions = nse_pr.resolve_actions(frames, stats, face_values, face_value_on=history.on)
+    warn_if_no_face_value_evidence(conn, actions)
     # Bc-derived rows are rebuilt from scratch, so a listing superseded or revised since the
     # last run cannot linger as a second action. Rows from other sources are untouched.
     removed = conn.execute("DELETE FROM corporate_actions WHERE source = 'nse_bc'").rowcount
@@ -244,6 +404,7 @@ def ingest_corporate_actions_archive(
         "files_in_range": fetched, "files_read": len(frames), "actions": len(actions), "inserted": inserted,
         "needs_review": sum(a.parse_status == "needs_review" for a in actions), "previous_rows_replaced": removed,
         "superseded": stats["superseded"], "withdrawn": stats["withdrawn"],
+        "rights_without_issue_price": sum(a.action_type == "rights" and a.cash_amount is None for a in actions),
     }
 
 
@@ -426,8 +587,33 @@ def check_universe(
     m = load_membership_object(conn, index_name)
     exceptions = read_size_exceptions(exceptions_path) if exceptions_path.is_file() else []
     assert_universe_verified(m, start, end, expected_size, exceptions)
+    assert_no_member_discontinuity(conn, m, start, end)
     return [p for p in size_periods(m, expected_size, exceptions)
             if p.start_date <= end and (p.end_date is None or p.end_date > start)]
+
+
+def assert_no_member_discontinuity(conn: psycopg.Connection, membership, start: date, end: date,
+                                   path: Path | None = None) -> None:
+    """Refuse a backtest range in which an index member's prices span a discontinuity
+    that has no valid adjustment (reference/price_discontinuities.csv)."""
+    from aura.data.discontinuities import PriceDiscontinuityError, read_discontinuities
+
+    discs = read_discontinuities(path)
+    if not discs:
+        return
+    resolver = SymbolResolver(repo.load_security_master(conn))
+    bad = []
+    for d in discs:
+        if not d.crossed_by(start, end):
+            continue
+        # The security on each side: a relisting can be a new security under a new symbol.
+        sides = [(d.symbol_before, d.last_before), (d.symbol, d.first_after)]
+        if any(start <= x <= end and (sid := resolver.resolve(sym, x)) is not None
+               and sid in membership.members_on(x) for sym, x in sides):
+            bad.append(d.describe())
+    if bad:
+        raise PriceDiscontinuityError(
+            f"index members have unadjustable price breaks in {start}..{end}: {'; '.join(bad)}")
 
 
 def universe(conn: psycopg.Connection, index_name: str, on: date) -> pd.DataFrame:
@@ -444,12 +630,18 @@ def universe(conn: psycopg.Connection, index_name: str, on: date) -> pd.DataFram
 
 def get_prices(
     conn: psycopg.Connection, symbol: str, start: date | None = None, end: date | None = None,
-    adjust: str = "split", as_of: date | None = None,
+    adjust: str = "split", as_of: date | None = None, allow_discontinuities: bool = False,
+    discontinuities_path: Path | None = None,
 ) -> pd.DataFrame:
     """Daily prices for the company that traded as ``symbol`` on ``as_of`` (default: its
     latest listing), following it across renames and ISIN changes.
 
     ``adjust``: "none" (raw), "split" (share-count events) or "total" (plus dividends).
+
+    Raises ``PriceDiscontinuityError`` when the returned range would span a discontinuity
+    listed in reference/price_discontinuities.csv (a break with no valid adjustment, e.g. a
+    capital reduction under an insolvency plan); request a range on one side of it. Pass
+    ``allow_discontinuities=True`` only for diagnostics.
     """
     master = repo.load_security_master(conn)
     if master.empty:
@@ -486,6 +678,17 @@ def get_prices(
         out = out[out["trade_date"] >= start]
     if end:
         out = out[out["trade_date"] <= end]
+    if not allow_discontinuities and not out.empty:
+        from aura.data.discontinuities import PriceDiscontinuityError, crossing, read_discontinuities
+
+        hit = crossing(read_discontinuities(discontinuities_path), symbols,
+                       out["trade_date"].min(), out["trade_date"].max())
+        if hit:
+            raise PriceDiscontinuityError(
+                f"{symbol}: prices from {out['trade_date'].min()} to {out['trade_date'].max()} span "
+                + "; ".join(d.describe() for d in hit)
+                + ", which has no valid adjustment (reference/price_discontinuities.csv). "
+                  "Request a range on one side of it.")
     return out.reset_index(drop=True)
 
 
@@ -504,6 +707,7 @@ def run_quality(
                if _in_range(i.trade_date, start, end)]
     issues += [i for i in check_isin_changes(with_prior, actions) if _in_range(i.trade_date, start, end)]
     issues += [i for i in check_duplicate_actions(actions) if _in_range(i.trade_date, start, end)]
+    issues += [i for i in check_source_conflicts(actions) if _in_range(i.trade_date, start, end)]
     issues += [i for i in share_capital_issues(_share_capital_report(conn, actions))
                if _in_range(i.trade_date, start, end)]
     review = actions[actions["parse_status"] == "needs_review"] if not actions.empty else actions
@@ -514,6 +718,7 @@ def run_quality(
         for r in review.itertuples()
     ]
     issues += calendar_issues(conn, start, end)
+    issues = annotate_discontinuities(issues)
     summary = summarise(issues)
     context = {
         "Date range": f"{start or (calendar[0] if calendar else '-')} to {end or (calendar[-1] if calendar else '-')}",
@@ -526,6 +731,24 @@ def run_quality(
     repo.record_quality_run(conn, issues, start, end, summary, str(md))
     conn.commit()
     return summary, md
+
+
+def annotate_discontinuities(issues: list[Issue], path: Path | None = None) -> list[Issue]:
+    """Note on each issue at a listed price discontinuity (same symbol, on its first session
+    after) that backtests are barred from spanning it. Severity is left unchanged: the data
+    problem is still there; the note only says how it is contained."""
+    from aura.data.discontinuities import read_discontinuities
+
+    at = {(d.symbol, d.first_after): d for d in read_discontinuities(path)}
+    out = []
+    for i in issues:
+        d = at.get((i.symbol, i.trade_date))
+        if d is not None:
+            i = Issue(i.check, i.severity, i.trade_date, i.symbol,
+                      f"{i.detail} [listed in reference/price_discontinuities.csv as {d.kind}: "
+                      "get_prices and check_universe refuse ranges that span it]")
+        out.append(i)
+    return out
 
 
 def _in_range(d, start: date | None, end: date | None) -> bool:
