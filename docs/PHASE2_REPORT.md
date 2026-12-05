@@ -1005,3 +1005,21 @@ None of these prevents reliable *relative* evaluation of strategies at the state
 precision (about ±2.5 points), because the uncertain charges apply equally to every
 strategy and are small next to the measured gaps. They do prevent treating any figure as an
 investor's after-tax return.
+
+**Verification record (2026-12-05).**
+
+| Check | Result |
+|---|---|
+| Synthetic test suite | **PASS**: 320 passed, 39 real-data tests skipped |
+| Real-data tests (genuine NSE database, read-only) | **PASS**: 39 passed (24 Phase 1 gate, 15 Phase 2 and 2.1) |
+| Clean clone of `claude/funny-tesla-tho6av` at 0f09a4c, fresh venv and empty test database | **PASS**: 320 passed, 39 skipped. The clone has no `data/`, `reports/`, `models/` or `.env` |
+| GitHub Actions CI on 9ca8bb9 and 0f09a4c | **PASS** |
+| `ruff check src tests` | **PASS**: 59 findings, all in files that predate Phase 2 and unchanged from the baseline; none added |
+| Phase 1 restrictions | intact: gateway-only data access and the architecture tests unchanged and passing; ranges and restricted events unchanged |
+| Original Phase 2 results | preserved: sections 8–14 unchanged; baseline run output kept separately from the corrected run (`reports/`, not committed) |
+
+Reproduce the diagnostic re-run at the Phase 2.1 commits:
+
+```bash
+aura backtest run --config experiments/phase2.toml --out reports/phase2_1_corrected --holdout
+```
