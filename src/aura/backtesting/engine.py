@@ -274,7 +274,8 @@ class Engine:
             ref_adj = float(at)
         frac = o.sell_fraction
         units = pos.units * frac
-        qty = units * ratio                              # shares (fractional only through reinvested dividends)
+        qty = units / ratio                              # shares: a buy holds qty * ratio units
+                                                         # (fractional only through reinvested dividends)
         ref = ref_adj * ratio
         price = self.execution.sell_price(ref)
         traded = qty * price

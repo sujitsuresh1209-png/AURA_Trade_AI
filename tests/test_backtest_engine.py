@@ -189,6 +189,17 @@ def test_holding_through_a_split_keeps_value_continuous():
     assert r.fills.iloc[-1]["quantity"] == pytest.approx(100)  # 50 shares became 100
 
 
+def test_selling_before_a_later_adjustment_event_sells_the_shares_bought():
+    # Regression: a bonus/split later in the range makes adjusted != raw on the trade days.
+    # A sale before the event must return the shares actually held (not shares x ratio^2).
+    bars = {1: [(200, 200, 200, 200)] * 3 + [(100, 100, 100, 100)] * 2}
+    r = run(bars, {D0: [("buy", 1, 10_000)], D1: [("sell", 1)]}, costs=False, factors={1: [0.5, 0.5, 0.5, 1, 1]})
+    buy, sell = r.fills.iloc[0], r.fills.iloc[1]
+    assert sell["trade_date"] == D2 and sell["quantity"] == pytest.approx(buy["quantity"]) == 50
+    assert sell["reference_price"] == pytest.approx(200) and sell["traded_value"] == pytest.approx(10_000)
+    assert r.equity["equity"].round(6).nunique() == 1 and r.equity["cash"].iloc[-1] == pytest.approx(100_000)
+
+
 def test_cash_only_benchmark_and_engine_refuses_other_data():
     r = Engine().run(make_data({1: flat()}), CashOnly())
     assert r.metrics["total_return"] == 0 and r.metrics["trades"] == 0
