@@ -134,3 +134,15 @@ def test_bonus_confirmed_by_open_when_intraday_rally_hides_it_in_close():
     p = _real([("2026-07-09", 426.0, 420.5, 425.05), ("2026-07-10", 321.5, 378.0, 420.5)])
     (a,) = share_count_adjustments(p, _act("bonus", "2026-07-10", 4 / 3))
     assert a.agrees_with_prices is True and a.observed_ratio == pytest.approx(420.5 / 321.5)
+
+
+def test_dividend_after_the_last_price_changes_nothing():
+    # Found on real data: ITC total-return prices requested up to 2025-01-03 came back with a
+    # final factor of 0.941, because dividends dated after the last returned price scaled
+    # every row. A dividend with no session on or after its ex-date changes no price.
+    p = prices([100.0, 100.0, 95.0])
+    a = actions([("X", D[2], "dividend", None, None, None, 5.0), ("X", date(2024, 2, 1), "dividend", None, None,
+                                                                     None, 3.0)])
+    total = adjust_prices(p, a, "total")
+    assert total["adj_factor"].iloc[-1] == 1
+    assert total["adj_close"].tolist() == pytest.approx([95.0, 95.0, 95.0])

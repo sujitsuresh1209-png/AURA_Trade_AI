@@ -32,8 +32,8 @@ from aura.data.securities import SymbolResolver, build_security_master_from_span
 from aura.data.validation import (
     Issue,
     check_duplicate_actions,
-    check_source_conflicts,
     check_isin_changes,
+    check_source_conflicts,
     check_unexplained_price_jumps,
     share_capital_issues,
     validate_prices,
@@ -578,16 +578,27 @@ def load_membership_object(conn: psycopg.Connection, index_name: str) -> Members
 
 def check_universe(
     conn: psycopg.Connection, index_name: str, start: date, end: date, expected_size: int = 50,
-    exceptions_path: Path = DEFAULT_SIZE_EXCEPTIONS,
+    exceptions_path: Path = DEFAULT_SIZE_EXCEPTIONS, adjust: str = "total",
 ) -> list:
-    """Run the backtest membership gate for ``start..end``; returns the size periods checked.
-    Raises MembershipError when the range is not fully verified."""
-    from aura.data.membership import assert_universe_verified, read_size_exceptions, size_periods
+    """Run the backtest gate for ``start..end``; returns the size periods checked.
+
+    Raises MembershipError when membership is not fully verified, PriceDiscontinuityError
+    when a member's prices span a listed discontinuity, and UnverifiedAdjustmentError when
+    a member's ``adjust``-mode prices would span a corporate action whose adjustment is not
+    verified (aura.data.event_verification), and PriceCoverageError when a listed member
+    has no price on a session."""
+    from aura.data.membership import (
+        assert_universe_verified,
+        read_size_exceptions,
+        size_periods,
+    )
 
     m = load_membership_object(conn, index_name)
     exceptions = read_size_exceptions(exceptions_path) if exceptions_path.is_file() else []
     assert_universe_verified(m, start, end, expected_size, exceptions)
     assert_no_member_discontinuity(conn, m, start, end)
+    assert_no_member_unverified_event(conn, m, start, end, adjust)
+    assert_member_price_coverage(conn, m, start, end)
     return [p for p in size_periods(m, expected_size, exceptions)
             if p.start_date <= end and (p.end_date is None or p.end_date > start)]
 
@@ -616,8 +627,226 @@ def assert_no_member_discontinuity(conn: psycopg.Connection, membership, start: 
             f"index members have unadjustable price breaks in {start}..{end}: {'; '.join(bad)}")
 
 
+def member_spans(membership, start: date, end: date) -> dict:
+    """For each security that is an index member at some date in ``start..end``: the part of
+    the range whose prices a backtest may use, from ``start`` (look-back included) to the
+    last date of membership in the range."""
+    out: dict = {}
+    for iv in membership.intervals:
+        if iv.start_date > end or (iv.end_date is not None and iv.end_date <= start):
+            continue
+        last = end if iv.end_date is None else min(end, iv.end_date)
+        out[iv.key] = max(out.get(iv.key, start), last)
+    return out
+
+
+def member_events(conn: psycopg.Connection, membership, start: date, end: date, adjust: str = "total",
+                  evidence: _Evidence | None = None) -> pd.DataFrame:
+    """Classified events of every member security whose usable span in ``start..end``
+    contains them; ``restricts`` marks the ones a backtest may not span."""
+    from aura.data.event_verification import restricts, spans
+
+    evidence = evidence or _Evidence(conn)
+    master = repo.load_security_master(conn)
+    frames = []
+    for sid, last in member_spans(membership, start, end).items():
+        _, raw, actions = _security_inputs(conn, sid, master)
+        raw = raw[raw["trade_date"] <= last]
+        ev = classify_events(raw, actions, evidence, sid)
+        if ev.empty:
+            continue
+        first = raw.loc[raw["trade_date"] >= start, "trade_date"].min() if not raw.empty else None
+        ev = ev[[first is not None and not pd.isna(first) and spans(first, last, x) for x in ev["session"]]]
+        if ev.empty:
+            continue
+        frames.append(ev.assign(span_end=last, restricts=[restricts(s, adjust) for s in ev["status"]]))
+    cols = EVENT_COLUMNS + ["span_end", "restricts"]
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=cols)
+
+
+class PriceCoverageError(ValueError):
+    """An index member that was listed has no price on a session of a backtest range."""
+
+
+def member_price_gaps(conn: psycopg.Connection, membership, start: date, end: date,
+                      sessions: list | None = None) -> tuple[list, list]:
+    """(missing, not_yet_listed): (session, security_id) pairs where a member has no price.
+    A member whose first trading session is after the date (a demerged company that NSE
+    Indices carries at a fixed price until it lists) is not tradable then, not missing."""
+    sessions = sessions if sessions is not None else [d for d in repo.load_calendar(conn) if start <= d <= end]
+    master = repo.load_security_master(conn)
+    traded = {}
+    for sid in member_spans(membership, start, end):
+        _, raw, _ = _security_inputs(conn, sid, master)
+        traded[sid] = set(raw["trade_date"])
+    missing, pre = [], []
+    for d in sessions:
+        for sid in membership.members_on(d):
+            days = traded.get(sid, set())
+            if d in days:
+                continue
+            (pre if not days or min(days) > d else missing).append((d, sid))
+    return missing, pre
+
+
+def assert_member_price_coverage(conn: psycopg.Connection, membership, start: date, end: date) -> None:
+    missing, _ = member_price_gaps(conn, membership, start, end)
+    if missing:
+        resolver = SymbolResolver(repo.load_security_master(conn))
+        shown = "; ".join(f"{d} {resolver.symbol_on(sid, d) or sid}" for d, sid in missing[:20])
+        raise PriceCoverageError(f"{len(missing)} member-sessions in {start}..{end} have no price: {shown}")
+
+
+def assert_no_member_unverified_event(conn: psycopg.Connection, membership, start: date, end: date,
+                                      adjust: str = "total") -> None:
+    """Refuse a backtest range in which an index member's prices span a corporate action whose
+    adjustment is not verified, or one that could not be applied."""
+    from aura.data.event_verification import UnverifiedAdjustmentError
+
+    if adjust == "none":
+        return
+    ev = member_events(conn, membership, start, end, adjust)
+    bad = ev[ev["restricts"]] if not ev.empty else ev
+    if not bad.empty:
+        raise UnverifiedAdjustmentError(
+            f"index members' {adjust}-adjusted prices in {start}..{end} span unverified corporate actions: "
+            + "; ".join(f"{r.symbol} {r.action_type} {r.ex_date} ({r.status})" for r in bad.itertuples()))
+
+
+@dataclass
+class Eligibility:
+    days: pd.DataFrame  # one row per session: membership, price coverage, problems
+    events: pd.DataFrame  # classified events of member securities in the range
+    windows: list  # maximal (start, end) ranges the backtest gate accepts, in order
+    full_range_ok: bool
+    full_range_error: str
+
+
+def backtest_eligibility(
+    conn: psycopg.Connection, index_name: str, start: date, end: date, expected_size: int = 50,
+    exceptions_path: Path = DEFAULT_SIZE_EXCEPTIONS, adjust: str = "total",
+) -> Eligibility:
+    """Check every session in ``start..end`` for backtest use.
+
+    Per session: membership is verified (expected size or an explained exception), every
+    listed member has a price that day (a member not yet listed is reported, and is not
+    tradable), and no member is inside a listed discontinuity. For the range: no member's prices span a listed discontinuity or
+    an unverified corporate action. Returns the per-session table, the member events, and
+    the maximal sub-ranges that ``check_universe`` accepts (each one re-checked by it).
+    """
+    from aura.data.discontinuities import PriceDiscontinuityError, read_discontinuities
+    from aura.data.event_verification import UnverifiedAdjustmentError
+    from aura.data.membership import assert_universe_verified, read_size_exceptions
+
+    m = load_membership_object(conn, index_name)
+    exceptions = read_size_exceptions(exceptions_path) if exceptions_path.is_file() else []
+    sessions = [d for d in repo.load_calendar(conn) if start <= d <= end]
+    master = repo.load_security_master(conn)
+    resolver = SymbolResolver(master)
+    discs = read_discontinuities()
+    missing, pre = member_price_gaps(conn, m, start, end, sessions)
+    missing_on: dict = {}
+    pre_on: dict = {}
+    for d, sid in missing:
+        missing_on.setdefault(d, []).append(sid)
+    for d, sid in pre:
+        pre_on.setdefault(d, []).append(sid)
+    rows = []
+    for d in sessions:
+        problems = []
+        try:
+            assert_universe_verified(m, d, d, expected_size, exceptions)
+            membership_ok = True
+        except MembershipError as exc:
+            membership_ok, problems = False, [str(exc)]
+        members = sorted(m.members_on(d))
+        unpriced = [resolver.symbol_on(sid, d) or str(sid) for sid in missing_on.get(d, [])]
+        not_listed = [resolver.symbol_on(sid, d) or str(sid) for sid in pre_on.get(d, [])]
+        in_gap = [x.describe() for x in discs for sid in members
+                  if x.last_before < d < x.first_after and resolver.resolve(x.symbol, x.first_after) == sid]
+        if unpriced:
+            problems.append("no price: " + ", ".join(unpriced))
+        if in_gap:
+            problems.append("inside a listed discontinuity: " + ", ".join(in_gap))
+        rows.append({"trade_date": d, "members": len(members),
+                     "priced": len(members) - len(unpriced) - len(not_listed),
+                     "not_yet_listed": ", ".join(not_listed), "membership_verified": membership_ok,
+                     "eligible": not problems, "problems": "; ".join(problems)})
+    days = pd.DataFrame(rows, columns=["trade_date", "members", "priced", "not_yet_listed",
+                                       "membership_verified", "eligible", "problems"])
+    evidence = _Evidence(conn)
+    events = member_events(conn, m, start, end, adjust, evidence)
+
+    def gate(a: date, b: date) -> str:
+        try:
+            check_universe(conn, index_name, a, b, expected_size, exceptions_path, adjust)
+            return ""
+        except (MembershipError, PriceDiscontinuityError, UnverifiedAdjustmentError, PriceCoverageError) as exc:
+            return f"{type(exc).__name__}: {exc}"
+
+    full_error = gate(start, end) if sessions else "no sessions"
+    # Candidate cut points: sessions of restricting member events. The longest window from
+    # each start that the gate accepts is taken (greedy), so each window is re-checked by
+    # the same code a backtest runs.
+    cuts = sorted({x for x in events.loc[events["restricts"], "session"]} if not events.empty else set())
+    bounds = [sessions[0]] + [c for c in cuts if sessions[0] < c <= sessions[-1]] if sessions else []
+    windows = []
+    i = 0
+    while sessions and i < len(bounds):
+        a = bounds[i]
+        accepted = None
+        for j in range(len(bounds), i, -1):
+            b = sessions[-1] if j == len(bounds) else max(x for x in sessions if x < bounds[j])
+            if b >= a and not gate(a, b):
+                accepted = (a, b, j)
+                break
+        if accepted is None:
+            i += 1
+            continue
+        windows.append((accepted[0], accepted[1]))
+        i = accepted[2]
+    return Eligibility(days, events, windows, not full_error, full_error)
+
+
+def audit_corporate_actions(conn: psycopg.Connection, types=("rights", "demerger")) -> pd.DataFrame:
+    """Every corporate action of the given types, one row per held event, with what the
+    engine does with it and its verification status (written by `aura report events`)."""
+    acts = repo.load_corporate_actions(conn)
+    if acts.empty:
+        return pd.DataFrame(columns=EVENT_COLUMNS)
+    master = repo.load_security_master(conn)
+    resolver = SymbolResolver(master)
+    wanted = acts[acts["action_type"].isin(types)]
+    sids = sorted({resolver.resolve(s, d) for s, d in zip(wanted["symbol"], wanted["ex_date"])} - {None})
+    evidence = _Evidence(conn)
+    frames = []
+    for sid in sids:
+        _, raw, actions = _security_inputs(conn, sid, master)
+        ev = classify_events(raw, actions, evidence, sid)
+        frames.append(ev[ev["action_type"].isin(types)])
+    out = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=EVENT_COLUMNS)
+    # Account for every held event, including those the engine never sees.
+    seen = set(zip(out["symbol"], out["ex_date"], out["action_type"]))
+    first_price = conn.execute("SELECT min(trade_date) FROM eod_prices_raw").fetchone()[0]
+    for _, a in wanted.iterrows():
+        if (a["symbol"], a["ex_date"], a["action_type"]) in seen:
+            continue
+        sid = resolver.resolve(a["symbol"], a["ex_date"])
+        if sid is None or (first_price is not None and a["ex_date"] <= first_price):
+            status, detail = "no_effect", (f"ex-date before the price history (from {first_price})"
+                                           if sid is not None or a["ex_date"] <= first_price
+                                           else "no listing on the ex-date")
+        else:
+            status, detail = "unresolved_not_applied", "not reached by the engine (outside the listing's span)"
+        out.loc[len(out)] = [sid, a["symbol"], a["action_type"], a["ex_date"], None, False, "none", None, None,
+                             status, detail, a.get("source"), a.get("parse_status"), a.get("purpose_raw")]
+        seen.add((a["symbol"], a["ex_date"], a["action_type"]))
+    return out.sort_values(["action_type", "ex_date", "symbol"]).reset_index(drop=True)
+
+
 def universe(conn: psycopg.Connection, index_name: str, on: date) -> pd.DataFrame:
-    """Members of ``index_name`` on ``on``, with the symbol each traded under that day."""
+    """Members of ``index_name`` on ``on``, with the symbol each traded under that day and
+    whether it had a price that day (``tradable``)."""
     loaded = repo.load_membership(conn, index_name)
     if loaded is None:
         raise MembershipError(f"membership for {index_name} not built yet")
@@ -625,34 +854,24 @@ def universe(conn: psycopg.Connection, index_name: str, on: date) -> pd.DataFram
     members = Membership(intervals, coverage_start, as_of).members_on(on)
     resolver = SymbolResolver(repo.load_security_master(conn))
     rows = [(sid, resolver.symbol_on(sid, on)) for sid in sorted(members)]
-    return pd.DataFrame(rows, columns=["security_id", "symbol"])
-
-
-def get_prices(
-    conn: psycopg.Connection, symbol: str, start: date | None = None, end: date | None = None,
-    adjust: str = "split", as_of: date | None = None, allow_discontinuities: bool = False,
-    discontinuities_path: Path | None = None,
-) -> pd.DataFrame:
-    """Daily prices for the company that traded as ``symbol`` on ``as_of`` (default: its
-    latest listing), following it across renames and ISIN changes.
-
-    ``adjust``: "none" (raw), "split" (share-count events) or "total" (plus dividends).
-
-    Raises ``PriceDiscontinuityError`` when the returned range would span a discontinuity
-    listed in reference/price_discontinuities.csv (a break with no valid adjustment, e.g. a
-    capital reduction under an insolvency plan); request a range on one side of it. Pass
-    ``allow_discontinuities=True`` only for diagnostics.
-    """
+    out = pd.DataFrame(rows, columns=["security_id", "symbol"])
     master = repo.load_security_master(conn)
-    if master.empty:
-        raise LookupError("security master is empty: run `aura build securities`")
-    resolver = SymbolResolver(master)
-    sid = resolver.resolve(symbol, as_of or date.max)
-    if sid is None:
-        raise LookupError(f"unknown symbol {symbol}")
+    traded_today = set()
+    for sid in out["security_id"]:
+        listings = master[master["security_id"] == sid]
+        if conn.execute("SELECT 1 FROM eod_prices_raw WHERE trade_date = %s AND symbol = ANY(%s) LIMIT 1",
+                        (on, list(listings["symbol"]))).fetchone():
+            traded_today.add(sid)
+    # A member with no price that day is not tradable (e.g. a demerged company that NSE
+    # Indices carries at a fixed price until it lists).
+    out["tradable"] = out["security_id"].isin(traded_today)
+    return out
+
+
+def _security_inputs(conn: psycopg.Connection, sid, master: pd.DataFrame):
+    """Raw prices and corporate actions of one security, across all its listings."""
     listings = master[master["security_id"] == sid]
     symbols = sorted(set(listings["symbol"]))
-
     raw = repo.load_prices(conn, symbols=symbols)
     # Keep rows belonging to this security's (symbol, isin) listings only.
     keys = set(zip(listings["symbol"], listings["isin"]))
@@ -663,7 +882,6 @@ def get_prices(
         .drop_duplicates("trade_date")
         .drop(columns="_prio")
     )
-
     actions = repo.load_corporate_actions(conn, symbols)
     if not actions.empty:
         spans = listings.groupby("symbol").agg(first=("first_date", "min"), last=("last_date", "max"))
@@ -672,14 +890,179 @@ def get_prices(
             for s, ex in zip(actions["symbol"], actions["ex_date"])
         ]
         actions = actions[keep]
+    return symbols, raw.reset_index(drop=True), actions
+
+
+class _Evidence:
+    """Reference files and listing prices used to classify events (loaded once)."""
+
+    def __init__(self, conn: psycopg.Connection, rights_path: Path | None = None,
+                 demerger_path: Path | None = None):
+        from aura.data.event_verification import (
+            read_demerger_entitlements,
+            read_rights_announcements,
+        )
+
+        self.conn = conn
+        self.announcements = read_rights_announcements(rights_path)
+        self.entitlements = read_demerger_entitlements(demerger_path)
+        self._listing: dict[str, float | None] = {}
+
+    def listing_open(self, symbol: str) -> float | None:
+        if symbol not in self._listing:
+            row = self.conn.execute(
+                "SELECT open FROM eod_prices_raw WHERE symbol = %s ORDER BY trade_date, "
+                "CASE series WHEN 'EQ' THEN 0 WHEN 'BE' THEN 1 ELSE 2 END LIMIT 1", (symbol,)).fetchone()
+            self._listing[symbol] = None if row is None or row[0] is None else float(row[0])
+        return self._listing[symbol]
+
+
+EVENT_COLUMNS = ["security_id", "symbol", "action_type", "ex_date", "session", "applied", "method",
+                 "price_ratio", "observed_ratio", "status", "detail", "source", "parse_status", "purpose_raw"]
+
+
+def _first_on_or_after(sessions: list, d):
+    later = [x for x in sessions if x >= d]
+    return later[0] if later else None
+
+
+def _known(v):
+    return date.min if v is None or pd.isna(v) else v
+
+
+def _judge_same_session_together(p: pd.DataFrame, pairs: list) -> list:
+    """Several share-count actions on one session (BAJFINANCE 2025-06-16: split 2:1 and
+    bonus 4:1) are confirmed by the price move of their combined ratio, as the engine
+    applies them; each one alone cannot match it."""
+    from dataclasses import replace
+
+    from aura.data.adjust import _agrees_with_move
+
+    by_session: dict = {}
+    for i, (dec, _) in enumerate(pairs):
+        if dec.applied and dec.action_type != "dividend" and dec.session is not None:
+            by_session.setdefault(dec.session, []).append(i)
+    out = list(pairs)
+    idx = p.set_index("trade_date")
+    for session, ids in by_session.items():
+        if len(ids) < 2:
+            continue
+        ratio = 1.0
+        for i in ids:
+            ratio *= out[i][0].price_ratio
+        prev = out[ids[0]][0].prev_close
+        moves = [prev / float(idx.loc[session, c]) for c in ("close", "open")
+                 if prev and c in idx and pd.notna(idx.loc[session, c]) and idx.loc[session, c] > 0]
+        verdicts = [_agrees_with_move(ratio, m) for m in moves]
+        agrees = True if True in verdicts else (False if False in verdicts else None)
+        observed = next((m for m, v in zip(moves, verdicts) if v), moves[0] if moves else None)
+        for i in ids:
+            dec, act = out[i]
+            out[i] = (replace(dec, agrees_with_prices=agrees, observed_ratio=observed), act)
+    return out
+
+
+def classify_events(raw: pd.DataFrame, actions: pd.DataFrame, evidence: _Evidence, sid=None) -> pd.DataFrame:
+    """Every share-count action, and every dividend needing review, of one security: what the
+    engine does with it and whether that is verified (aura.data.event_verification)."""
+    from aura.data.adjust import (
+        SHARE_COUNT_TYPES,
+        EventDecision,
+        dedupe_across_sources,
+        share_count_decisions,
+    )
+    from aura.data.event_verification import classify
+
+    if actions.empty or raw.empty:
+        return pd.DataFrame(columns=EVENT_COLUMNS)
+    p = raw.sort_values("trade_date").reset_index(drop=True)
+    sessions = list(p["trade_date"])
+    acts = dedupe_across_sources(actions, sessions=sorted(sessions))
+    sc = acts[acts["action_type"].isin(SHARE_COUNT_TYPES)]
+    pairs = list(zip(share_count_decisions(p, sc), (r for _, r in sc.iterrows())))
+    divs = acts[(acts["action_type"] == "dividend") & (acts.get("parse_status") == "needs_review")] \
+        if "parse_status" in acts else acts.iloc[0:0]
+    confirmed = acts[(acts["action_type"] == "dividend") & (acts["parse_status"] != "needs_review")] \
+        if "parse_status" in acts else acts.iloc[0:0]
+    for _, d in divs.iterrows():
+        later = p.loc[p["trade_date"] >= d["ex_date"], "trade_date"]
+        session = None if later.empty else later.iloc[0]
+        # A listing NSE replaced by a later one for the same session (real cases: TRENT
+        # 2026-06-12 Rs 6, re-listed as Rs 4 and confirmed by the export) is not applied and
+        # leaves nothing unresolved.
+        newer = confirmed[[_first_on_or_after(sessions, x) == session and _known(k) >= _known(d.get("known_by"))
+                           for x, k in zip(confirmed["ex_date"], confirmed.get("known_by", confirmed["ex_date"]))]]
+        if session is not None and not newer.empty:
+            d = d.copy()
+            d["superseded"] = True
+        before = p.loc[p["trade_date"] < d["ex_date"], "close"]
+        pairs.append((EventDecision(d.get("symbol"), "dividend", d["ex_date"],
+                                    None if later.empty or before.empty else later.iloc[0], False,
+                                    "needs_review", None, "dividend", d.get("parse_status"), d.get("source"),
+                                    None if before.empty else float(before.iloc[-1]), None, None, None, None,
+                                    None), d))
+    pairs = _judge_same_session_together(p, pairs)
+    # A needs-review share-count listing that NSE replaced by a later, applied listing of
+    # the same action for the same session (real case: SKIPPER rights 2024-01-12, issue
+    # price 194 then 193) leaves nothing unresolved.
+    for i, (dec, act) in enumerate(pairs):
+        if dec.applied or dec.reason != "unconfirmed_needs_review":
+            continue
+        if any(o.applied and o.session == dec.session and o.action_type == dec.action_type
+               and _known(oa.get("known_by")) >= _known(act.get("known_by")) for o, oa in pairs if o is not dec):
+            act = act.copy()
+            act["superseded"] = True
+            pairs[i] = (dec, act)
+    rows = []
+    for dec, act in pairs:
+        status, detail = classify(dec, act, evidence.announcements, evidence.entitlements, evidence.listing_open)
+        rows.append([sid, dec.symbol, dec.action_type, dec.ex_date, dec.session, dec.applied, dec.method,
+                     dec.price_ratio, dec.observed_ratio, status, detail, act.get("source"),
+                     act.get("parse_status"), act.get("purpose_raw")])
+    return pd.DataFrame(rows, columns=EVENT_COLUMNS)
+
+
+def get_prices(
+    conn: psycopg.Connection, symbol: str, start: date | None = None, end: date | None = None,
+    adjust: str = "split", as_of: date | None = None, allow_discontinuities: bool = False,
+    discontinuities_path: Path | None = None, allow_unverified: bool = False,
+) -> pd.DataFrame:
+    """Daily prices for the company that traded as ``symbol`` on ``as_of`` (default: its
+    latest listing), following it across renames and ISIN changes.
+
+    ``adjust``: "none" (raw), "split" (share-count events) or "total" (plus dividends).
+    Adjustments are anchored at ``end``: an event after ``end`` changes nothing returned
+    (point in time), so the last returned price is the raw price.
+
+    Raises ``PriceDiscontinuityError`` when the returned range would span a discontinuity
+    listed in reference/price_discontinuities.csv (a break with no valid adjustment, e.g. a
+    capital reduction under an insolvency plan); request a range on one side of it. Pass
+    ``allow_discontinuities=True`` only for diagnostics.
+
+    Raises ``UnverifiedAdjustmentError`` when an adjusted range would span a corporate
+    action whose adjustment is not verified, or one that could not be applied (see
+    aura.data.event_verification). Pass ``allow_unverified=True`` only for diagnostics.
+    """
+    master = repo.load_security_master(conn)
+    if master.empty:
+        raise LookupError("security master is empty: run `aura build securities`")
+    resolver = SymbolResolver(master)
+    sid = resolver.resolve(symbol, as_of or date.max)
+    if sid is None:
+        raise LookupError(f"unknown symbol {symbol}")
+    symbols, raw, actions = _security_inputs(conn, sid, master)
+    if end:
+        raw = raw[raw["trade_date"] <= end]
     out = adjust_prices(raw, actions, mode=adjust)
     out.insert(0, "security_id", sid)
     if start:
         out = out[out["trade_date"] >= start]
-    if end:
-        out = out[out["trade_date"] <= end]
     if not allow_discontinuities and not out.empty:
-        from aura.data.discontinuities import PriceDiscontinuityError, crossing, read_discontinuities
+        from aura.data.discontinuities import (
+            PriceDiscontinuityError,
+            crossing,
+            read_discontinuities,
+        )
 
         hit = crossing(read_discontinuities(discontinuities_path), symbols,
                        out["trade_date"].min(), out["trade_date"].max())
@@ -689,6 +1072,21 @@ def get_prices(
                 + "; ".join(d.describe() for d in hit)
                 + ", which has no valid adjustment (reference/price_discontinuities.csv). "
                   "Request a range on one side of it.")
+    if not allow_unverified and adjust != "none" and not out.empty:
+        from aura.data.event_verification import (
+            UnverifiedAdjustmentError,
+            restricts,
+            spans,
+        )
+
+        first, last = out["trade_date"].min(), out["trade_date"].max()
+        ev = classify_events(raw, actions, _Evidence(conn), sid)
+        bad = ev[[restricts(s, adjust) and spans(first, last, x) for s, x in zip(ev["status"], ev["session"])]]
+        if not bad.empty:
+            raise UnverifiedAdjustmentError(
+                f"{symbol}: {adjust}-adjusted prices from {first} to {last} span "
+                + "; ".join(f"{r.action_type} {r.ex_date} ({r.status}: {r.detail})" for r in bad.itertuples())
+                + ". Request a range on one side of it.")
     return out.reset_index(drop=True)
 
 

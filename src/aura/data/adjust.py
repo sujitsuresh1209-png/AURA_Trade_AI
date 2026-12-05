@@ -101,20 +101,47 @@ def _ratio_for_action(
     return None, "unresolved"
 
 
-def share_count_adjustments(prices: pd.DataFrame, actions: pd.DataFrame) -> list[AppliedAdjustment]:
-    """Resolve a price ratio for each share-count action of one security."""
+@dataclass(frozen=True)
+class EventDecision:
+    """What the engine did with one share-count action of a security, applied or not."""
+    symbol: object
+    action_type: str
+    ex_date: object  # the action's ex-date as recorded
+    session: object  # first trading session on or after it (None: no prices from then on)
+    applied: bool
+    reason: str  # "applied", "no_session", "unresolved" or "unconfirmed_needs_review"
+    price_ratio: float | None
+    method: str
+    parse_status: object
+    source: object
+    prev_close: float | None
+    ex_open: float | None
+    implied_ratio: float | None
+    agrees_with_exchange: bool | None
+    observed_ratio: float | None
+    agrees_with_prices: bool | None
+
+
+def share_count_decisions(prices: pd.DataFrame, actions: pd.DataFrame) -> list[EventDecision]:
+    """Resolve each share-count action of one security, recording the ones not applied."""
     if actions.empty:
         return []
     p = prices.sort_values("trade_date").reset_index(drop=True)
     implied = implied_ratios(p)
     by_date = p.set_index("trade_date")
-    out: list[AppliedAdjustment] = []
+    out: list[EventDecision] = []
     for _, act in actions[actions["action_type"].isin(SHARE_COUNT_TYPES)].iterrows():
+        base = {"symbol": act.get("symbol"), "action_type": act["action_type"], "ex_date": act["ex_date"],
+                "parse_status": act.get("parse_status"), "source": act.get("source")}
         ex = act["ex_date"]
         if ex not in by_date.index:
             # Ex-date not a trading day in our data: use the next available session.
             later = p.loc[p["trade_date"] >= ex, "trade_date"]
             if later.empty:
+                out.append(EventDecision(**base, session=None, applied=False, reason="no_session",
+                                         price_ratio=None, method="none", prev_close=None, ex_open=None,
+                                         implied_ratio=None, agrees_with_exchange=None, observed_ratio=None,
+                                         agrees_with_prices=None))
                 continue
             ex = later.iloc[0]
         imp = implied.get(ex)
@@ -125,6 +152,9 @@ def share_count_adjustments(prices: pd.DataFrame, actions: pd.DataFrame) -> list
         ratio, method = _ratio_for_action(act, imp, prev_close, ex_open)
         if ratio is None:
             log.warning("unresolved %s for %s on %s", act["action_type"], act.get("symbol"), ex)
+            out.append(EventDecision(**base, session=ex, applied=False, reason="unresolved", price_ratio=None,
+                                     method=method, prev_close=prev_close, ex_open=ex_open, implied_ratio=imp,
+                                     agrees_with_exchange=None, observed_ratio=None, agrees_with_prices=None))
             continue
         agrees = None if imp is None or abs(imp - 1) <= 0.005 else bool(abs(ratio / imp - 1) <= RATIO_TOLERANCE)
         ex_close = by_date.loc[ex, "close"]
@@ -136,13 +166,24 @@ def share_count_adjustments(prices: pd.DataFrame, actions: pd.DataFrame) -> list
             by_open = _agrees_with_move(ratio, prev_close / ex_open)
             if by_open:
                 by_prices, observed = True, prev_close / ex_open
+        applied, reason = True, "applied"
         if act.get("parse_status") == "needs_review" and method in ("parsed", "rights_terp") \
                 and not (agrees or by_prices):
             # An unconfirmed action (e.g. withdrawn by NSE before its date, or a rights issue
             # whose price conflicts between sources) is not applied unless the prices show it.
             log.warning("skipping unconfirmed %s for %s on %s", act["action_type"], act.get("symbol"), ex)
-            continue
-        out.append(AppliedAdjustment(ex, act["action_type"], ratio, method, imp, agrees, observed, by_prices))
+            applied, reason = False, "unconfirmed_needs_review"
+        out.append(EventDecision(**base, session=ex, applied=applied, reason=reason, price_ratio=ratio,
+                                 method=method, prev_close=prev_close, ex_open=ex_open, implied_ratio=imp,
+                                 agrees_with_exchange=agrees, observed_ratio=observed, agrees_with_prices=by_prices))
+    return out
+
+
+def share_count_adjustments(prices: pd.DataFrame, actions: pd.DataFrame) -> list[AppliedAdjustment]:
+    """Resolve a price ratio for each share-count action of one security."""
+    out = [AppliedAdjustment(d.session, d.action_type, d.price_ratio, d.method, d.implied_ratio,
+                             d.agrees_with_exchange, d.observed_ratio, d.agrees_with_prices)
+           for d in share_count_decisions(prices, actions) if d.applied]
     # One adjustment per ex-date: if a split and bonus share a date, multiply them.
     merged: dict = {}
     for a in out:
@@ -320,9 +361,15 @@ def adjust_prices(
                 for _, d in divs[review].iterrows():
                     log.warning("not applying dividend needing review: %s on %s", d.get("purpose_raw"), d["ex_date"])
                 divs = divs[~review]
+            last = dates.max() if len(dates) else None
             for _, d in divs.iterrows():
                 before = p.index[dates < d["ex_date"]]
                 if len(before) == 0:
+                    continue
+                if d["ex_date"] > last:
+                    # No session on or after the ex-date: the dividend changes no price in
+                    # this series (it used to scale every row, e.g. a dividend announced
+                    # for a date after the latest file, or after a delisting).
                     continue
                 # Dividend is quoted on the share count at the time: scale it into
                 # the same units as the raw close before the ex-date.

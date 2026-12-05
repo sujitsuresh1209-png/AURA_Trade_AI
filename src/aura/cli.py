@@ -254,11 +254,61 @@ def cmd_check_universe(args) -> int:
 
     with _connect() as conn:
         periods = check_universe(conn, args.index, args.start, args.end, args.expected_size,
-                                 Path(args.exceptions))
+                                 Path(args.exceptions), args.adjust)
     print(f"{args.index} membership verified for {args.start} to {args.end}: {len(periods)} period(s)")
     for p in periods:
         note = f"  explained: {p.explained_by}" if p.explained_by else ""
         print(f"  {p.start_date} .. {p.end_date or 'snapshot'}: {p.size} members{note}")
+    return 0
+
+
+def cmd_check_eligibility(args) -> int:
+    from aura.pipeline import backtest_eligibility
+
+    out_dir = get_settings().reports_dir
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with _connect() as conn:
+        e = backtest_eligibility(conn, args.index, args.start, args.end, args.expected_size,
+                                 Path(args.exceptions), args.adjust)
+    tag = f"{args.index.replace(' ', '').lower()}_{args.start}_{args.end}_{args.adjust}"
+    e.days.to_csv(out_dir / f"eligibility_days_{tag}.csv", index=False)
+    e.events.to_csv(out_dir / f"eligibility_events_{tag}.csv", index=False)
+    d = e.days
+    print(f"{args.index} {args.start}..{args.end} ({args.adjust}): {len(d)} sessions; "
+          f"{int(d['eligible'].sum())} pass every per-session check; "
+          f"{int((~d['membership_verified']).sum())} with unverified membership; "
+          f"{int((d['problems'].str.contains('no price')).sum())} with an unpriced listed member; "
+          f"{int((d['not_yet_listed'] != '').sum())} with a member not yet listed (not tradable)")
+    if (d["not_yet_listed"] != "").any():
+        nl = d[d["not_yet_listed"] != ""].groupby("not_yet_listed")["trade_date"].agg(["min", "max", "count"])
+        for name, r in nl.iterrows():
+            print(f"  not yet listed: {name} {r['min']}..{r['max']} ({r['count']} sessions)")
+    for r in d[~d["eligible"]].itertuples():
+        print(f"  {r.trade_date}: {r.problems}")
+    ev = e.events
+    print(f"member events in range: {len(ev)}; restricting: {int(ev['restricts'].sum()) if len(ev) else 0}")
+    if len(ev):
+        for r in ev[ev["restricts"]].itertuples():
+            print(f"  RESTRICTS {r.symbol} {r.action_type} {r.ex_date}: {r.status} ({r.detail})")
+    print("full range: " + ("ACCEPTED by the backtest gate" if e.full_range_ok else f"REFUSED: {e.full_range_error}"))
+    print("ranges the backtest gate accepts:")
+    for a, b in e.windows:
+        print(f"  {a} .. {b}")
+    print(f"reports written to {out_dir}")
+    return 0 if e.full_range_ok and d["eligible"].all() else 1
+
+
+def cmd_report_events(args) -> int:
+    from aura.pipeline import audit_corporate_actions
+
+    out_dir = get_settings().reports_dir
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with _connect() as conn:
+        df = audit_corporate_actions(conn, tuple(args.types))
+    path = out_dir / "corporate_action_audit.csv"
+    df.to_csv(path, index=False)
+    print(df.groupby(["action_type", "status"]).size().to_string())
+    print(f"{len(df)} events written to {path}")
     return 0
 
 
@@ -352,6 +402,9 @@ def build_parser() -> argparse.ArgumentParser:
     pt = rep.add_parser("publication-times", help="actual file publication times vs. the EOD assumption")
     pt.add_argument("--rows", type=int, default=20)
     pt.set_defaults(func=cmd_publication_times)
+    ev = rep.add_parser("events", help="verification status of every rights issue and demerger")
+    ev.add_argument("--types", nargs="+", default=["rights", "demerger"])
+    ev.set_defaults(func=cmd_report_events)
 
     chk = sub.add_parser("check", help="gates that must pass before a backtest").add_subparsers(
         dest="cmd", required=True)
@@ -361,7 +414,18 @@ def build_parser() -> argparse.ArgumentParser:
     cu.add_argument("--index", default="NIFTY 50")
     cu.add_argument("--expected-size", type=int, default=50)
     cu.add_argument("--exceptions", default="reference/nifty50_size_exceptions.csv")
+    cu.add_argument("--adjust", choices=["none", "split", "total"], default="total",
+                    help="price mode whose adjustments must all be verified (default total)")
     cu.set_defaults(func=cmd_check_universe)
+
+    ce = chk.add_parser("eligibility", help="per-session backtest-data eligibility and accepted ranges")
+    ce.add_argument("--start", type=_date, required=True)
+    ce.add_argument("--end", type=_date, required=True)
+    ce.add_argument("--index", default="NIFTY 50")
+    ce.add_argument("--expected-size", type=int, default=50)
+    ce.add_argument("--exceptions", default="reference/nifty50_size_exceptions.csv")
+    ce.add_argument("--adjust", choices=["none", "split", "total"], default="total")
+    ce.set_defaults(func=cmd_check_eligibility)
 
     u = sub.add_parser("universe", help="index members on a date")
     u.add_argument("date", type=_date)

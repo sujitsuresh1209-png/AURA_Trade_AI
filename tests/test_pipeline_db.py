@@ -428,3 +428,99 @@ def test_backtest_gate_refuses_a_member_with_a_listed_discontinuity(loaded, tmp_
     # FILL00 is not an index member: its discontinuity does not block an index backtest.
     pipeline.assert_no_member_discontinuity(conn, m, date(2024, 7, 1), date(2024, 7, 12),
                                             discontinuity_file(tmp_path, "FILL00"))
+
+
+# --- Unverified corporate actions and the NIFTY 50 eligibility gate (synthetic fixture) ---
+
+
+def add_action(conn, symbol, ex, kind, num=None, den=None, cash=None, fv=None, status="parsed"):
+    conn.execute(
+        "INSERT INTO corporate_actions (symbol, series, ex_date, action_type, purpose_raw, ratio_num, ratio_den, "
+        "cash_amount, face_value, parse_status, source, known_by) "
+        "VALUES (%s, 'EQ', %s, %s, 'synthetic test', %s, %s, %s, %s, %s, 'nse_bc', %s)",
+        (symbol, ex, kind, num, den, cash, fv, status, ex))
+    conn.commit()
+
+
+def test_get_prices_refuses_a_range_across_an_unverified_rights_issue(loaded):
+    from aura.data.event_verification import UnverifiedAdjustmentError
+
+    conn = loaded[0]
+    # Rights 1:10 at 2900 against a 3030 close: TERP factor 1.004, too small to confirm from
+    # prices, and no company announcement: unverified.
+    add_action(conn, "RELIANCE", date(2024, 7, 8), "rights", 1, 10, 2900.0, 10.0)
+    with pytest.raises(UnverifiedAdjustmentError, match="rights 2024-07-08"):
+        pipeline.get_prices(conn, "RELIANCE")
+    with pytest.raises(UnverifiedAdjustmentError):
+        pipeline.get_prices(conn, "RELIANCE", adjust="total", start=date(2024, 7, 4))
+    after = pipeline.get_prices(conn, "RELIANCE", start=date(2024, 7, 8))
+    assert (after["adj_factor"] == 1).all()
+    # Point in time: the event after `end` is not applied to the earlier range.
+    before = pipeline.get_prices(conn, "RELIANCE", end=date(2024, 7, 4))
+    assert len(before) == 4 and (before["adj_factor"] == 1).all()
+    assert len(pipeline.get_prices(conn, "RELIANCE", adjust="none")) == 9  # raw prices are never refused
+    diag = pipeline.get_prices(conn, "RELIANCE", allow_unverified=True)
+    assert (diag.loc[diag["trade_date"] < date(2024, 7, 8), "adj_factor"] < 1).all()
+
+
+def test_backtest_gate_refuses_a_member_with_an_unverified_event(loaded):
+    from aura.data.event_verification import UnverifiedAdjustmentError
+
+    conn = loaded[0]
+    m = pipeline.load_membership_object(conn, "NIFTY 50")
+    pipeline.assert_no_member_unverified_event(conn, m, date(2024, 7, 1), date(2024, 7, 12))
+    add_action(conn, "RELIANCE", date(2024, 7, 8), "rights", 1, 10, 2900.0, 10.0)
+    with pytest.raises(UnverifiedAdjustmentError, match="RELIANCE rights 2024-07-08"):
+        pipeline.assert_no_member_unverified_event(conn, m, date(2024, 7, 1), date(2024, 7, 12))
+    pipeline.assert_no_member_unverified_event(conn, m, date(2024, 7, 1), date(2024, 7, 4))
+    pipeline.assert_no_member_unverified_event(conn, m, date(2024, 7, 8), date(2024, 7, 12))
+    pipeline.assert_no_member_unverified_event(conn, m, date(2024, 7, 1), date(2024, 7, 12), adjust="none")
+
+
+def test_backtest_gate_ignores_events_after_a_member_left(loaded):
+    conn = loaded[0]
+    m = pipeline.load_membership_object(conn, "NIFTY 50")
+    # ABC left the index on 2024-07-10; an unresolved rights issue on 07-11 is outside the
+    # part of its history a NIFTY 50 backtest can use.
+    add_action(conn, "ABC", date(2024, 7, 11), "rights", fv=1.0, status="needs_review")
+    pipeline.assert_no_member_unverified_event(conn, m, date(2024, 7, 1), date(2024, 7, 12))
+    ev = pipeline.member_events(conn, m, date(2024, 7, 1), date(2024, 7, 12))
+    assert "ABC" not in set(ev.loc[ev["action_type"] == "rights", "symbol"])
+
+
+def test_price_coverage_gate_and_members_not_yet_listed(loaded):
+    conn = loaded[0]
+    m = pipeline.load_membership_object(conn, "NIFTY 50")
+    # DEF joins on 2024-07-10 but first trades on 07-11 (like a demerged company that NSE
+    # Indices carries at a fixed price until it lists): not tradable on 07-10, not missing.
+    conn.execute("DELETE FROM eod_prices_raw WHERE symbol = 'DEF' AND trade_date < '2024-07-11'")
+    conn.commit()
+    missing, pre = pipeline.member_price_gaps(conn, m, date(2024, 7, 1), date(2024, 7, 12))
+    sid = pipeline.universe(conn, "NIFTY 50", date(2024, 7, 10)).set_index("symbol").loc["DEF", "security_id"]
+    assert missing == [] and pre == [(date(2024, 7, 10), sid)]
+    u = pipeline.universe(conn, "NIFTY 50", date(2024, 7, 10)).set_index("symbol")
+    assert not u.loc["DEF", "tradable"] and u.loc["RELIANCE", "tradable"]
+    pipeline.assert_member_price_coverage(conn, m, date(2024, 7, 1), date(2024, 7, 12))
+    # A listed member with no price on a session is refused.
+    conn.execute("DELETE FROM eod_prices_raw WHERE symbol = 'RELIANCE' AND trade_date = '2024-07-09'")
+    conn.commit()
+    with pytest.raises(pipeline.PriceCoverageError, match="2024-07-09 RELIANCE"):
+        pipeline.assert_member_price_coverage(conn, m, date(2024, 7, 1), date(2024, 7, 12))
+
+
+def test_backtest_eligibility_checks_every_session_and_finds_accepted_ranges(loaded, tmp_path):
+    conn = loaded[0]
+    exc = tmp_path / "exceptions.csv"
+    exc.write_text("index_name,start_date,end_date,size,source\n"
+                   "NIFTY 50,2024-07-01,2024-07-03,2,synthetic test\n")
+    e = pipeline.backtest_eligibility(conn, "NIFTY 50", date(2024, 7, 1), date(2024, 7, 12), 3, exc, "split")
+    assert e.full_range_ok and e.windows == [(date(2024, 7, 1), date(2024, 7, 12))]
+    assert len(e.days) == 9 and e.days["eligible"].all()
+    add_action(conn, "RELIANCE", date(2024, 7, 8), "rights", 1, 10, 2900.0, 10.0)
+    e = pipeline.backtest_eligibility(conn, "NIFTY 50", date(2024, 7, 1), date(2024, 7, 12), 3, exc, "split")
+    assert not e.full_range_ok and "UnverifiedAdjustmentError" in e.full_range_error
+    assert e.windows == [(date(2024, 7, 1), date(2024, 7, 4)), (date(2024, 7, 8), date(2024, 7, 12))]
+    restricting = e.events[e.events["restricts"]]
+    assert restricting[["symbol", "status"]].values.tolist() == [["RELIANCE", "unverified_not_checkable"]]
+    with pytest.raises(Exception, match="RELIANCE rights"):
+        pipeline.check_universe(conn, "NIFTY 50", date(2024, 7, 1), date(2024, 7, 12), 3, exc, "split")

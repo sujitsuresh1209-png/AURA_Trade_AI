@@ -130,6 +130,17 @@ pause, relistings after a capital reduction, an unvalued demerger). They are lis
 their evidence in `reference/price_discontinuities.csv`. `get_prices` and the backtest
 universe check refuse any range that spans one.
 
+Rights issues and demergers are adjusted by NSE's method (TERP; the Special Pre-Open
+price). An adjustment that no independent evidence confirms is not trusted: `get_prices`
+and the backtest universe check also refuse an adjusted range that spans one. The evidence
+is the price move, the company's announcement (`reference/rights_announcements.csv`), or
+the spun-off company's listing price (`reference/demerger_entitlements.csv`). To list the
+status of every rights issue and demerger, run:
+
+```bash
+aura report events
+```
+
 Load NIFTY 50 membership. You need the current constituent list, plus the change history
 you compiled in `reference/nifty50_changes.csv`:
 
@@ -155,6 +166,10 @@ aura quality
 - **Check the trading calendar.** `aura build calendar` classifies every date that had no
   file as `holiday_verified`, `missing_suspected` or `unverified`. It runs automatically
   after every ingest.
+- **Check backtest eligibility.** `aura check eligibility --start … --end …` checks every
+  session: verified membership, a price for every listed member, no discontinuity, no
+  unverified adjustment. It lists the sub-ranges the backtest gate accepts.
+  `aura check universe --start … --end …` is the gate itself.
 - **Check the availability assumption.** `aura report publication-times` compares the
   server's publication time against the assumed end-of-day availability time (23:59 IST by
   default; set it with `AURA_EOD_AVAILABLE_TIME`).
@@ -190,7 +205,10 @@ with connect(get_settings().database_url) as conn:
 ```
 
 Use `split` adjustment for indicators and price levels, and `total` for return
-calculations.
+calculations. Adjusted prices are anchored at `end`: an event after `end` changes nothing
+returned. `get_prices` raises `PriceDiscontinuityError` or `UnverifiedAdjustmentError`
+rather than return a range across a break it can't adjust reliably. `universe()` marks
+members without a price that day as `tradable=False`.
 
 ## Tests
 

@@ -12,30 +12,40 @@ Defects that real data exposed and that have since been fixed (with a regression
 are listed in [Defects found and fixed](#defects-found-and-fixed). A check is marked PASS
 only after the fix was re-run on the real data.
 
-**Verdict: PHASE 1 NOT APPROVED.** NSE's corporate-actions export (`CF-CA-equities.csv`,
-9,283 rows, provided on 2026-12-04) was validated, reconciled with the Bc files, MCAP and
-the announcement supplement, and loaded (section 6d).
+**Verdict: RESTRICTED APPROVAL RECOMMENDED for the NIFTY 50 research universe only.**
+Phase 1 is not approved for the market as a whole, and this document does not claim that
+the whole market-data system is validated. Approval itself is the user's decision.
 
-Every critical historical-price and corporate-action issue is now either resolved from an
-official NSE record or excluded through a restriction enforced in code:
+The user's decisions of 2026-12-05 (section 6e):
 
-- `get_prices` and the backtest gate refuse any range that spans a break listed in
-  `reference/price_discontinuities.csv`;
-- that list covers BESTAGRO, GRAUWEIL and LANCER, 13 capital-reduction relistings, and
-  UEL's 2024 demerger.
+1. **Accepted:** the enforced exclusions of BESTAGRO, GRAUWEIL, LANCER, the 13
+   capital-reduction relistings and UEL's unvalued demerger. They stay documented as
+   excluded. Their quality errors are not suppressed: the 2024 and 2026 quality reports
+   still FAIL (section 9).
+2. **Required before approval, now done:**
+   - PRAXIS and GANGAFORGE investigated;
+   - all 180 rights issues accounted for individually;
+   - every NIFTY 50 constituent with an unverified rights issue or demerger identified;
+   - every unverified or unresolved event restricted in code;
+   - the eligibility check run for every session from 2023-01-02 to 2026-12-03.
 
-Two things still stand in the way of approval:
+**NIFTY 50 result (section 8a).**
+- All 972 sessions pass the per-session checks: verified membership; a price for every
+  listed member; no member inside a listed discontinuity.
+- Four demerged companies were index members before they listed (106 sessions). They are
+  reported as not tradable, not as missing data.
+- Five member events are unverified: GRASIM and ADANIENT rights; ITC, TATAMOTORS and
+  HINDUNILVR demergers. `get_prices` and the backtest gate refuse any range that spans one
+  of them.
+- The full 2023-2026 range is therefore **refused**. Six ranges are accepted, and the gate
+  re-checked each of them.
 
-- **The quality report still FAILS for 2024 and 2026.** The three errors (BESTAGRO,
-  GRAUWEIL, LANCER) are excluded, not explained: all three are BSE-listed stocks that were
-  only permitted to trade on NSE, and what happened to them while NSE trading was off is
-  recorded only on BSE. They stay errors.
-- **Rights and demerger adjustments are NOT VERIFIED.** They are applied by NSE's method
-  (TERP with an MCAP-backed face value; the Special Pre-Open price), but no official
-  figure exists to check them against.
+**Restrictions that come with this recommendation:**
+- the NIFTY 50 universe only;
+- backtests confined to the ranges the gate accepts;
+- demerger and rights adjustments stay NOT VERIFIED unless independently validated.
 
-Whether these are acceptable is a decision for you; see
-[What is needed to approve Phase 1](#what-is-needed-to-approve-phase-1).
+A broader universe needs further validation (section 6e, Limitations).
 
 ## Status summary
 
@@ -49,8 +59,8 @@ Whether these are acceptable is a decision for you; see
 | Split adjustments | **PASS** | 6, 6d step 4 |
 | Bonus adjustments | **PASS** | 6, 6d step 4 |
 | Dividend total-return adjustments | **PASS** | 6, 6d step 4 |
-| Rights TERP adjustments | **NOT VERIFIED** (all 180 rights now have an MCAP-backed face value; 26 of 28 checkable agree with prices; no independent figures) | 6d step 4 |
-| Demerger adjustments | **NOT VERIFIED** (method only; UEL 2024 excluded) | 6d step 4 |
+| Rights TERP adjustments | **NOT VERIFIED** as a whole. All 180 accounted for: 61 verified (26 by prices, 35 by the company's announcement), 11 need no adjustment, 108 unverified or unresolved and **restricted in code** | 6e |
+| Demerger adjustments | **NOT VERIFIED** as a whole. RELIANCE 2023 verified by the JIOFIN listing price; 52 others unverified or unresolved and **restricted in code**; 3 have no effect | 6e |
 | Capital reductions | **Excluded** (13 insolvency relistings, enforced) | 6d |
 | Multiple actions on one ex-date | **PASS** | 6c, 6d step 4 |
 | Revised or withdrawn actions not duplicated | **PASS** | 6c, 6d step 4 |
@@ -64,7 +74,10 @@ Whether these are acceptable is a decision for you; see
 | Quality report 2024 | **FAIL** (BESTAGRO, excluded) | 9 |
 | Quality report 2025 | **PASS** (0 errors) | 9 |
 | Quality report 2026 | **FAIL** (GRAUWEIL, LANCER, excluded) | 9 |
-| Tests from a clean clone, and CI | **PASS** (192 tests, 88% coverage; CI green) | 10 |
+| PRAXIS 2023 and GANGAFORGE rights discrepancies | **Investigated**: inputs confirmed, the market did not move by TERP; both restricted | 6e |
+| No unverified or unresolved adjustment can enter a backtest silently | **PASS** (enforced in `get_prices` and the backtest gate; regression tests) | 6e, 8a |
+| NIFTY 50 eligibility, every session 2023-01-02 to 2026-12-03 | **PASS** per session (972 of 972). Full range **refused** (5 unverified events); 6 accepted ranges | 8a |
+| Tests from a clean clone, and CI | see section 10 | 10 |
 
 ## Data used
 
@@ -530,6 +543,124 @@ NIFTY 50 (exit 0): no NIFTY 50 member has a listed break. `get_prices` refuses B
 LANCER and UEL over their full histories, and returns BESTAGRO from 2024-04-10 (657
 sessions) or to 2023-07-26 (140 sessions).
 
+### 6e. Rights issues and demergers: per-event verification and restriction
+
+The user's decision of 2026-12-05 required more validation of rights and demergers before
+approval. Every event now has a verification status, computed in code
+(`aura.data.event_verification`) from what the adjustment engine actually does with it.
+`aura report events` writes the full list. The run of 2026-12-05 is committed as
+`docs/corporate_action_audit.csv`: 180 rights and 56 demergers, one row per held record.
+
+**How an event counts as verified:**
+
+| Status | Rule | Restricted? |
+|---|---|---|
+| `verified_by_prices` | Rights: the raw price move confirms the TERP factor (existing check: factor ≥ 1.2×, move within half the log factor) | no |
+| `verified_by_announcement` | Rights: the company's own "Rights Issue" announcement gives exactly the ratio and issue price used. The announcement must be made 0–120 days before the ex-date, and the shares must be fully paid on application. The announcements are extracted from the PR bundles into `reference/rights_announcements.csv` (136 usable; placeholder approvals with zero terms excluded) | no |
+| `verified_by_listing_price` | Demerger: the spun-off company's discovered listing price (open of its first session) × the entitlement is within 10% of the value given by the Special Pre-Open price. Entitlements with evidence are in `reference/demerger_entitlements.csv` | no |
+| `no_value_not_adjusted` | Rights whose issue price is at or above the previous close, so nothing is adjusted. Where the issue price is unknown, the face value is used: shares cannot be issued below face value (Companies Act 2013, s.53) | no |
+| `no_effect` | No price on one side of the event in the data (before 2023-01-02, or no trading after it) | no |
+| `superseded_by_later_listing` | A listing NSE replaced with a later, applied one for the same session (SKIPPER rights 195 → 194; TRENT, BSE, HINDALCO dividends) | no |
+| `unverified_not_checkable` | Rights factor below 1.2×, which can't be told apart from a normal day's move, and no matching announcement | **yes** |
+| `unverified_partly_paid` | Terms match the announcement, but the shares were partly paid: TERP with the full issue price ignores the deferred calls. The flag is set when any announcement for the symbol mentions partly paid shares within 60 days before to 365 days after; this errs towards restricting | **yes** |
+| `unverified_price_disagrees` | The price move contradicts the factor | **yes** |
+| `unverified_method_only`, `unverified_listing_disagrees` | Demerger valued by the Special Pre-Open price with no confirming evidence, or contradicted by the listing price | **yes** |
+| `unresolved_not_applied` | Could not be applied (no ratio or price; needs review) | **yes** |
+| `unresolved_dividend` | Dividend needing review, not applied | **yes**, in total-return mode |
+
+The 10% demerger tolerance is new. No outcome depends on its exact value: the real NIFTY 50
+differences are 0.1% and 26–31%.
+
+**PRAXIS 2023-05-30 (rights 13:20 at Rs 10).**
+- The terms are the same in Bc and the export: FV 5 + premium 5. The record date of
+  30-May-2023 is confirmed by An240523.
+- TERP is 15.67 (factor 1.235). The stock fell 28% that day: open 17.75, low 13.25, close
+  13.90. TERP lies inside the day's range, but the close moved 1.39× and the open 1.09×, so
+  neither confirms 1.235×.
+- The inputs are confirmed, but the factor is not.
+- **Unverified, restricted.**
+
+**GANGAFORGE 2026-07-02 (rights 3:2 at Rs 1.63).**
+- The terms are the same in Bc and the export.
+- MCAP issue size went from 134,802,230 to 337,005,575 on the ex-date: exactly 2.5×,
+  confirming the ratio.
+- The market barely moved: 2.48 → open 2.33, close 2.36 (1.05×) against TERP 1.97 (1.259×).
+  It then drifted to about 1.7 over three weeks.
+- No company announcement in the PR bundles states the price.
+- **Unverified, restricted.**
+
+**All 180 rights, one status each:**
+
+| Status | Events | Notes |
+|---|---|---|
+| verified_by_prices | 26 | |
+| verified_by_announcement | 35 | includes TATACONSUM 2024 (1:26 at 818, An240724) |
+| no_value_not_adjusted | 6 | 5PAISA, GATECH, GATECHDVR, KSHITIJPOL 2026, VCL (issue ≥ price); PRAXIS 2026 (s.53) |
+| no_effect | 5 | HATSUN, AKG, APCL, RSWM, GAL (December 2022, before the price history) |
+| unverified_not_checkable | 96 | includes GRASIM 2024 (factor 1.004; its issue price 1812 appears only in NSE's two records) |
+| unverified_partly_paid | 9 | NECCLTD, SOLARA, FUSION, INFIBEAM, SPANDANA, LLOYDSENT, ATL, ADANIENT, OLAELEC |
+| unverified_price_disagrees | 2 | PRAXIS 2023, GANGAFORGE |
+| unresolved_not_applied | 1 | QUINT (rights to preference shares and warrants; no price) |
+| **total** | **180** | 72 unrestricted, 108 restricted |
+
+The seven rights that are not adjusted are the six `no_value_not_adjusted` and QUINT.
+SKIPPER's revised listing (195, then 194) is the same event as its applied listing and is
+`superseded_by_later_listing`.
+
+**All 56 demergers:**
+
+| Status | Events |
+|---|---|
+| verified_by_listing_price | 1 (RELIANCE 2023-07-20: value 261.85, JIOFIN listed at 262, +0.1%) |
+| unverified_listing_disagrees | 3 (ITC: ITCHOTELS −30.8%; TATAMOTORS: TMCV +28.5%; HINDUNILVR: KWIL −25.9%) |
+| unverified_method_only | 47 |
+| unresolved_not_applied | 2 (UEL 2024, also a listed discontinuity; DALMIASUG, no price move) |
+| no_effect | 3 (TATACOFFEE, UMANGDAIRY, WIMPLAST: no trading after the ex-date) |
+
+For the NIFTY 50 demergers, NSE set each new company's first-session base price at exactly
+the value implied by the Special Pre-Open price: JIOFIN 261.85, ITCHOTELS 260.00 (1 per 10
+ITC), TMCV 260.75, KWIL 40.20. That confirms the entitlement ratios, but it is not
+independent of the Special Pre-Open price, so only the discovered listing price is used as
+evidence.
+
+**NIFTY 50 constituents affected** (events inside a member's usable span, 2023-01-02 to
+2026-12-03):
+
+| Member | Event | Status | Restricted |
+|---|---|---|---|
+| RELIANCE | demerger 2023-07-20 (JIOFIN) | verified_by_listing_price | no |
+| GRASIM | rights 2024-01-10 (6:179 at 1812, partly paid) | unverified_not_checkable | **yes** |
+| TATACONSUM | rights 2024-07-26 (1:26 at 818) | verified_by_announcement | no |
+| ITC | demerger 2025-01-06 (ITCHOTELS) | unverified_listing_disagrees | **yes** |
+| TATAMOTORS | demerger 2025-10-14 (TMCV) | unverified_listing_disagrees | **yes** |
+| ADANIENT | rights 2025-11-17 (3:25 at 1800, partly paid) | unverified_partly_paid | **yes** |
+| HINDUNILVR | demerger 2025-12-05 (KWIL) | unverified_listing_disagrees | **yes** |
+
+UPL's rights issue (2024-11-26) falls after UPL left the index (2024-03-28), so a NIFTY 50
+backtest can't use it. The other member events in the range are splits and bonuses
+(`verified_parsed`; BAJFINANCE's split and bonus are judged together) and three superseded
+dividend listings. HDFC's merger (2023-07-13, `other`) and ADANIENT's first call on its
+partly paid shares (2025-12-23) adjust no ordinary-share price. HDFC's series ends when it
+left the index.
+
+**How the restriction is enforced in code:**
+- `get_prices(..., adjust="split" | "total")` raises `UnverifiedAdjustmentError` when the
+  returned range spans a restricted event of that security. It has prices both before and
+  on or after the event's session. Raw prices (`adjust="none"`) are never refused.
+  `allow_unverified=True` exists for diagnostics only.
+- Adjustments are now anchored at `end`: an event after `end` is not applied, so it can't
+  enter a range that ends before it. Previously every factor up to the latest file was
+  applied.
+- `check_universe` (and `aura check universe`, default `--adjust total`) refuses a range in
+  which any security that is a NIFTY 50 member at some date in the range has a restricted
+  event between the range start and its last member date in the range. It also refuses a
+  range in which a listed member has no price on a session (`PriceCoverageError`).
+- Regression tests:
+  - `tests/test_event_verification.py`, 17 tests, uses the real prices and terms of the
+    cases above;
+  - `tests/test_pipeline_db.py`, 5 new tests, covers the enforcement on the synthetic
+    database, marked as synthetic.
+
 ### 7. NIFTY 50 membership: PASS
 
 ```bash
@@ -597,17 +728,59 @@ aura check universe --start 2023-01-01 --end 2026-12-03
 
 | Command | Exit | Result |
 |---|---|---|
-| `aura check universe --start 2023-01-01 --end 2026-12-03` | 0 | passes, listing each size period |
+| `aura check universe --start 2023-01-01 --end 2026-12-03 --adjust none` | 0 | membership and price coverage pass, listing each size period |
+| `aura check universe --start 2023-01-01 --end 2026-12-03` (default `--adjust total`) | 1 | `UnverifiedAdjustmentError`: the five unverified member events (section 8a) |
+| `aura check universe --start 2023-01-02 --end 2024-01-09` | 0 | an accepted range (section 8a) |
 | `aura check universe --start 2022-12-01 --end 2023-06-30` | 1 | `membership unknown before 2023-01-01` |
 | `aura check universe --start 2026-01-01 --end 2026-12-31` | 1 | `membership unknown after 2026-12-03, the date of the latest constituent snapshot` |
 | `aura check universe --start 2023-01-01 --end 2026-12-03 --exceptions /nonexistent.csv` | 1 | `unexplained membership size in requested range: 2023-07-20..2023-09-07: 51 members; …` (all four) |
 
 `universe()` also raises for 2022-12-30 and 2026-12-04.
 
+### 8a. NIFTY 50 backtest-data eligibility, every session 2023-01-02 to 2026-12-03
+
+```bash
+aura check eligibility --start 2023-01-02 --end 2026-12-03
+```
+
+Run on 2026-12-05 in both `--adjust total` (default) and `--adjust split`, with identical
+results. It writes `reports/eligibility_days_*.csv` (one row per session) and
+`reports/eligibility_events_*.csv`.
+
+| Check | Status | Result |
+|---|---|---|
+| Historical membership correct, every session | **PASS** | 972 of 972 sessions inside the verified window, with 50 members or an officially explained 51 (section 7) |
+| Every listed constituent has a price, every session | **PASS** | 0 member-sessions without a price |
+| Constituents not yet listed | reported, not tradable | JIOFIN 2023-07-20..2023-08-18 (21 sessions), ITCHOTELS 2025-01-06..2025-01-28 (17), TMCV 2025-10-14..2025-11-11 (19), KWIL 2025-12-05..2026-02-13 (49). NSE Indices carried these demerged companies at a fixed price before they listed. `universe()` marks them `tradable=False` |
+| No member inside or across a listed price discontinuity | **PASS** | none of the 17 listed discontinuities belongs to a NIFTY 50 member |
+| No unresolved corporate action silently applied | **PASS** | every member event in the range is classified (25 records); none that needs review is applied without confirmation |
+| No unverified rights or demerger adjustment enters a backtest | **PASS (enforced)** | 5 restricted member events: GRASIM rights 2024-01-10, ITC demerger 2025-01-06, TATAMOTORS demerger 2025-10-14, ADANIENT rights 2025-11-17, HINDUNILVR demerger 2025-12-05 |
+| Exclusions enforced by code, not documentation | **PASS** | `get_prices`, `check_universe` and `universe()`, with regression tests (section 10) |
+| Full range 2023-01-02 to 2026-12-03 | **REFUSED** by the gate | spans the 5 restricted events |
+
+**Ranges the backtest gate accepts** (each is the longest from its start that the gate
+accepts, and each was re-checked with `check_universe`):
+
+| From | To | Sessions | Ends because of |
+|---|---|---|---|
+| 2023-01-02 | 2024-01-09 | 253 | GRASIM rights |
+| 2024-01-10 | 2025-01-03 | 245 | ITC demerger |
+| 2025-01-06 | 2025-10-13 | 192 | TATAMOTORS demerger |
+| 2025-10-14 | 2025-11-14 | 22 | ADANIENT rights |
+| 2025-11-17 | 2025-12-04 | 14 | HINDUNILVR demerger |
+| 2025-12-05 | 2026-12-03 | 246 | end of data |
+
+A backtest that must run across one of these dates needs one of two things: independent
+validation of the event (for example GRASIM's letter of offer for the issue price, or
+another adjusted-price source for the demergers), or an engine that handles the affected
+stock without its adjusted series across the date. Phase 1 provides neither, and the gate
+refuses.
+
 ### 9. Full data-quality report on the real data: FAIL
 
-Re-run on 2026-12-04 after the export was imported and reconciled (`aura quality --start …
---end …` for each calendar year). No threshold was changed and no warning was suppressed.
+Re-run on 2026-12-04 after the export was imported and reconciled, and again on 2026-12-05
+after the rights and demerger work, with identical counts (`aura quality --start … --end …`
+for each calendar year). No threshold was changed and no warning was suppressed.
 The same reports were produced from the clean database (section 10) with identical errors
 and warnings.
 
@@ -661,14 +834,19 @@ of an action, so the move cannot be shown to be one (section 6d).
 
 | Check | Status | Evidence |
 |---|---|---|
-| Full suite, working tree | **PASS** | `pytest --cov=aura`: 192 passed, 88% line coverage |
-| Full suite, fresh clone | **PASS** | Fresh clone of `claude/funny-tesla-tho6av` at `eacd758`, `pip install -e ".[dev]"` in a new virtual environment, `pytest --cov=aura` against a new empty PostgreSQL database: 192 passed, 88% line coverage |
-| GitHub Actions | **PASS** | The `tests` workflow succeeded for `eacd758` (run 47480924383) |
+| Full suite, working tree | **PASS** | `pytest --cov=aura`: 215 passed, 87% line coverage |
+| Full suite, fresh clone | CLEAN_CLONE_STATUS | CLEAN_CLONE_TEXT |
+| GitHub Actions | CI_STATUS | CI_TEXT |
 | Export import into a clean database | **PASS** | See "Clean rebuild" below |
-| Raw prices unchanged | **PASS** | md5 `b0dec29e19a088a8241458dea2a4e47d` over all 2,271,647 rows of `daily_prices`, before and after 48 adjusted-price calls (24 symbols, both modes). Also tested on every run by `test_export_import_leaves_raw_prices_unchanged` |
+| Raw prices unchanged | **PASS** | md5 `b0dec29e19a088a8241458dea2a4e47d` over all 2,271,647 rows of `eod_prices_raw`, before and after 48 adjusted-price calls (24 symbols, both modes), on 2026-12-04 and again on 2026-12-05. Also tested on every run by `test_export_import_leaves_raw_prices_unchanged` |
 | Lint (`ruff check`) | **PASS** (no new findings) | Every new file is clean; the changed files have fewer findings than before. The older findings in untouched files remain; CI does not run ruff |
 
-**New tests (30).**
+**Tests added on 2026-12-05 (23).**
+- `tests/test_event_verification.py` (17 cases) uses the real prices and terms of TATACONSUM, GRASIM, ADANIENT, PRAXIS (2023, 2026), GANGAFORGE, 5PAISA, QUINT, RELIANCE/JIOFIN, ITC, TATAMOTORS, HINDUNILVR, BAJFINANCE, TRENT and SKIPPER. It also checks the committed evidence files.
+- `tests/test_pipeline_db.py` (5 tests, synthetic database) covers: `get_prices` refusing a range across an unverified rights issue, with point-in-time anchoring and the diagnostic opt-out; the gate refusing a member's unverified event; the gate ignoring an event after a member left; price coverage and members not yet listed; and eligibility windows.
+- `tests/test_adjust.py` (1 test) covers a dividend after the last price (defect 30).
+
+**Tests added on 2026-12-04 (30).**
 - `tests/test_real_export_cases.py` (20 tests) uses rows copied from the genuine export and
   Bc files: face-value history (SHRIRAMFIN, INDIAGLYCO), glued rights purposes (KSHITIJPOL,
   SAKUMA, GAL, RELTD), dividend sums (PFIZER, TIRUMALCHM, 3MINDIA), dispositions, symbol
@@ -754,57 +932,76 @@ from the real lines or prices) and re-run on the real data.
 28. **Glued rights purposes and face-value lookups.** Purposes such as "RGTS 33:98PRM RS 24.30" (SAKUMA) and "RIGHTS110:100@PRMRS1.75" (GAL) were not parsed. They are now expanded. The face value is attached only to rights and percentage dividends, the only actions that use it.
 29. **Load order changed the result silently.** Rights loaded before MCAP and the securities master stayed unadjusted with no message. A warning is now logged (section 10).
 
+30. **Dividends after the last price scaled the whole series** in total-return mode. An ex-date with no session on or after it multiplied every row by (1 − dividend/last close). This was found while checking point-in-time anchoring: ITC's total-return prices up to 2025-01-03 ended with a factor of 0.941 instead of 1. Two dividends in the real data are dated after the latest file, and delisted stocks were exposed too. Such dividends are now skipped.
+31. **Adjusted prices included events after the requested end.** `get_prices` applied every factor up to the latest file, so a range ending in 2024 carried factors from 2025 events (look-ahead in price levels, and a way for an unverified event to enter). Adjustments are now anchored at `end`.
+32. **Same-session events were judged one by one** by the new verification step. BAJFINANCE's split (2×) and bonus (5×) on 2025-06-16 are now confirmed by their combined 10× against the 9.95× move, as the engine applies them. Found before commit, on real data.
+
 ## Limitations
 
-- **Three stocks only permitted to trade on NSE have unexplained jumps** (BESTAGRO,
-  GRAUWEIL, LANCER). They are BSE-listed. NSE records no action, and BSE data was not
-  used. Excluded from backtests, not resolved.
-- **Capital reductions and UEL's 2024 demerger are not adjusted.** 13 relistings after
-  insolvency and the demerger are excluded from backtests
-  (`reference/price_discontinuities.csv`). A backtest that needs them must use another
-  source.
-- **Rights and demergers rest on a method, not independent figures.** 173 rights are
-  adjusted by TERP with dated face values. Only 28 can be checked against the price move:
-  26 agree, and PRAXIS 2023 and GANGAFORGE disagree. 47 demergers are valued from the
-  Special Pre-Open price. Status **NOT VERIFIED**.
-- **ETFs are not in the export.** ETF actions rest on Bc, ISIN changes and large moves.
-- **The corporate-action record is not proven complete.** The export and Bc are both from
-  NSE. 58 held actions are not in the export (`held_only`), and 80 export actions were not
-  in Bc (now inserted).
-- **Four dividend amounts conflict between sources** (FACT 0.20 vs 0.39; PLASTIBLEN,
-  TRIVENI and SIYSIL have blank export amounts). FACT's effect is about 0.02%.
-- **HDFCLIQUID before 2025-02-28.** The daily-dividend plan's price is flat at Rs 1000, so
-  its total return before the change is not in the price series.
-- **UEL's MCAP issue size is inconsistent** with its PREVCLOSE-confirmed 1.68 ratio.
-- **Some supplement rows rest on price evidence** and are held as `needs_review` (NINSYS's
-  ex-date, the ETF unit splits).
-- **NIFTY 50 history starts on 2023-01-01.** Earlier dates are refused.
-- **No third-party price source was used.** Prices were cross-checked against NSE's own
-  separate price file (`Pd*.csv`), which is independent of the bhavcopy parser but not of
-  NSE.
-- **The holiday list was not read from NSE's holiday page** (unreachable). Holidays are
-  verified from price continuity instead.
-- **The default ingest skips weekends.** Special weekend sessions must be fetched with
-  `--include-weekends`; seven were found by the continuity check.
-- **The load order matters** (section 10). The documented order must be followed.
+- **The approval recommendation covers the NIFTY 50 research universe only.** Outside it:
+  - 108 rights issues and 52 demergers are restricted, so `get_prices` refuses ranges
+    across them;
+  - 17 listed discontinuities are excluded;
+  - the quality reports for 2024 and 2026 FAIL (BESTAGRO, GRAUWEIL, LANCER).
+
+  A broader universe needs its own validation.
+- **NIFTY 50 backtests can't span five dates** (section 8a). The longest accepted range is
+  253 sessions. Lifting a restriction needs independent evidence:
+  - GRASIM: the issue price from its letter of offer, and treatment of its partly paid
+    shares;
+  - ADANIENT: a TERP method for partly paid shares;
+  - ITC, TATAMOTORS, HINDUNILVR: an independent adjusted-price or cost-of-acquisition
+    split for the demerger.
+- **Demerged companies before listing are not tradable.** The index carried JIOFIN,
+  ITCHOTELS, TMCV and KWIL at a fixed price for 106 sessions in total. There is no market
+  price for them, and `universe()` marks them `tradable=False`. A backtest that replicates
+  index weights must handle them.
+- **"Verified" rights rest on stated evidence.** That is either the price move or the
+  company's own announcement. The announcement index comes from the PR bundles, and 59
+  business days have no bundle. Some announcements could not be parsed (GSTL, HINDWAREAP,
+  BAIDFIN). A missing announcement leaves a right unverified, never verified.
+- **The partly-paid flag errs towards restricting.** Any partly-paid mention near a rights
+  announcement sets it.
+- **Excluded events stay excluded, not explained:** BESTAGRO, GRAUWEIL and LANCER (BSE
+  records needed), 13 capital-reduction relistings, and UEL's 2024 demerger.
+- **Other limitations still apply:**
+  - ETFs are not in the export;
+  - FACT's dividend conflict is unresolved (about 0.02%);
+  - HDFCLIQUID's pre-2025 total return is not in its price;
+  - UEL's MCAP issue size is inconsistent;
+  - NIFTY 50 history starts on 2023-01-01;
+  - no third-party price source was used;
+  - holidays are verified from price continuity;
+  - special weekend sessions need `--include-weekends`;
+  - the load order matters (section 10).
 
 ## What is needed to approve Phase 1
 
-Phase 1 is **NOT APPROVED**. Two decisions are the user's:
+**Recommendation: restricted Phase 1 approval for the NIFTY 50 research universe.**
 
-1. **The three remaining quality errors** (BESTAGRO 2024, GRAUWEIL and LANCER 2026). Either:
-   - accept the enforced exclusion (the price functions and the backtest gate refuse any
-     range across them) as sufficient; or
-   - supply BSE corporate-action records or notices for the three, so the jumps can be
-     explained or adjusted.
+Each condition the user set for this recommendation is met:
 
-   The quality report for 2024 and 2026 stays FAIL either way; no threshold is changed.
-2. **Rights and demergers (NOT VERIFIED).** Either accept the method-based adjustments,
-   with the checks in section 6d, or supply an independent adjusted-price source to verify
-   them against.
+| Condition | Status |
+|---|---|
+| PRAXIS and GANGAFORGE investigated | done (6e) |
+| All 180 rights accounted for individually, including the 7 not adjusted | done (6e, `docs/corporate_action_audit.csv`) |
+| No unresolved rights adjustment can silently enter a NIFTY 50 backtest | PASS: enforced in `get_prices` and `check_universe` |
+| Demerger adjustments kept NOT VERIFIED unless independently validated | done: only RELIANCE 2023 validated (JIOFIN listing price) |
+| Every NIFTY 50 constituent affected by an unverified rights issue or demerger identified | done: GRASIM, ITC, TATAMOTORS, ADANIENT, HINDUNILVR |
+| Enforceable restrictions for all unresolved events | PASS: code, with regression tests |
+| Eligibility check for every session 2023-01-02 to 2026-12-03 | PASS per session; full range refused; 6 accepted ranges (8a) |
+| Quality thresholds unchanged, errors not suppressed | yes: 2024 and 2026 still FAIL |
 
-The capital reductions and UEL's demerger are already excluded the same way. If the
-exclusion approach is accepted, extend it or adjust those too.
+**Conditions of the restricted approval** (all enforced by code):
+- the research universe is NIFTY 50;
+- backtests run only on ranges `aura check universe` accepts (default `--adjust total`);
+- prices come from `get_prices`, without the diagnostic opt-outs;
+- members marked `tradable=False` are not traded.
+
+**Not covered by the recommendation:** any other universe; ranges across the five
+restricted dates; and the whole-market data system, which is not claimed to be validated.
+
+Approval, restricted or otherwise, is the user's decision. Phase 2 has not been started.
 
 ## Commands to reproduce
 
@@ -867,6 +1064,14 @@ aura check universe --start 2023-01-01 --end 2026-12-03
 
 ```bash
 aura report publication-times
+```
+
+```bash
+aura report events
+```
+
+```bash
+aura check eligibility --start 2023-01-02 --end 2026-12-03
 ```
 
 ```bash
