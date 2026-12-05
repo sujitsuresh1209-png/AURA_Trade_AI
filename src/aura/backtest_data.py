@@ -11,7 +11,9 @@
    ``get_prices``, with no diagnostic override, from the range start to the member's last
    date of membership in the range, anchored at that date. A corporate action after it is
    never applied;
-3. returns, for every session, which securities were members and which of them were
+3. returns the index's daily levels (NSE's official index file, a *price* index) for every
+   session of the range, and refuses the range if any session has none;
+4. returns, for every session, which securities were members and which of them were
    tradable. A member is tradable on a session only if it has a price that day, so a
    demerged company that NSE Indices carries at a fixed price before it lists is never
    tradable.
@@ -44,6 +46,11 @@ from aura.pipeline import (
 BACKTEST_ADJUST_MODES = ("split", "total")
 
 
+class IndexLevelCoverageError(ValueError):
+    """A session of the range has no index level (or the index file has a date that is not
+    a session)."""
+
+
 @dataclass(frozen=True)
 class BacktestData:
     index_name: str
@@ -57,6 +64,8 @@ class BacktestData:
     members: pd.DataFrame
     # The membership size periods the gate verified.
     periods: list
+    # The index's daily open/high/low/close (price index, from NSE's ind_close_all files).
+    index_levels: pd.DataFrame
 
     def tradable_on(self, d: date) -> set:
         m = self.members
@@ -100,4 +109,15 @@ def load_backtest_data(
             rows.append({"trade_date": d, "security_id": sid, "symbol": resolver.symbol_on(sid, d),
                          "tradable": d in priced.get(sid, set())})
     members = pd.DataFrame(rows, columns=["trade_date", "security_id", "symbol", "tradable"])
-    return BacktestData(index_name, start, end, adjust, prices, members, periods)
+
+    from aura.data.index_levels import FILE_NAMES
+
+    idx = repo.load_index_levels(conn, FILE_NAMES.get(index_name, index_name), start, end)
+    missing = sorted(set(sessions) - set(idx["trade_date"]))
+    extra = sorted(set(idx["trade_date"]) - set(sessions))
+    if missing or extra:
+        raise IndexLevelCoverageError(
+            f"{index_name} levels in {start}..{end}: {len(missing)} session(s) without a level "
+            f"{[str(d) for d in missing[:10]]}, {len(extra)} date(s) that are not sessions {[str(d) for d in extra[:10]]}")
+    idx = idx[["trade_date", "open", "high", "low", "close"]].reset_index(drop=True)
+    return BacktestData(index_name, start, end, adjust, prices, members, periods, idx)

@@ -88,6 +88,23 @@ def cmd_ingest_mcap(args) -> int:
     return 0
 
 
+def cmd_ingest_index_levels(args) -> int:
+    from aura.pipeline import ingest_index_levels
+
+    with _connect() as conn:
+        r = ingest_index_levels(conn, get_settings(), args.start, args.end)
+    missing, invalid, breaks = r["sessions_without_file"], r["invalid_files"], r["nifty50_points_change_breaks"]
+    print(f"sessions loaded: {r['sessions_loaded']}, rows: {r['rows']}, sessions without a file: {len(missing)}, "
+          f"invalid files: {len(invalid)}, NIFTY 50 points-change breaks: {len(breaks)}")
+    for d in missing:
+        print(f"  no index file for {d}")
+    for d, err in invalid:
+        print(f"  invalid file for {d}: {err}")
+    if len(breaks):
+        print(breaks.to_string(index=False))
+    return 1 if missing or invalid or len(breaks) else 0
+
+
 def cmd_reconcile_share_capital(args) -> int:
     from aura.pipeline import reconcile_share_capital
 
@@ -373,6 +390,10 @@ def build_parser() -> argparse.ArgumentParser:
     mc.add_argument("--start", type=_date, help="download missing files for sessions from this date")
     mc.add_argument("--end", type=_date)
     mc.set_defaults(func=cmd_ingest_mcap)
+    il = ing.add_parser("index-levels", help="daily index values from NSE's ind_close_all files")
+    il.add_argument("--start", type=_date, required=True)
+    il.add_argument("--end", type=_date, required=True)
+    il.set_defaults(func=cmd_ingest_index_levels)
     ix = ing.add_parser("index", help="index constituent snapshot and/or change events")
     ix.add_argument("--index", default="NIFTY 50")
     ix.add_argument("--snapshot", help="constituent list CSV (e.g. ind_nifty50list.csv)")

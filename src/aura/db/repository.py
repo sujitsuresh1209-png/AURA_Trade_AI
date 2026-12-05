@@ -402,3 +402,28 @@ def record_quality_run(
             for i in issues:
                 copy.write_row([run_id, i.check, i.severity, _none(i.trade_date), i.symbol, i.detail])
     return run_id
+
+
+INDEX_LEVEL_COLUMNS = ["index_name", "trade_date", "open", "high", "low", "close", "points_change", "pct_change",
+                       "volume", "turnover_cr", "pe", "pb", "div_yield"]
+
+
+def upsert_index_levels(conn: psycopg.Connection, df: pd.DataFrame, file_sha256: str) -> int:
+    vals = df[INDEX_LEVEL_COLUMNS].astype(object)
+    rows = [tuple(_none(v) for v in r) + (file_sha256,) for r in vals.itertuples(index=False)]
+    cols = ", ".join(INDEX_LEVEL_COLUMNS)
+    updates = ", ".join(f"{c} = EXCLUDED.{c}" for c in INDEX_LEVEL_COLUMNS[2:])
+    with conn.cursor() as cur:
+        cur.executemany(
+            f"INSERT INTO index_levels ({cols}, file_sha256) VALUES ({', '.join(['%s'] * (len(INDEX_LEVEL_COLUMNS) + 1))}) "
+            f"ON CONFLICT (index_name, trade_date) DO UPDATE SET {updates}, file_sha256 = EXCLUDED.file_sha256, "
+            "loaded_at = now()", rows)
+    return len(rows)
+
+
+def load_index_levels(conn: psycopg.Connection, file_name: str, start: date, end: date) -> pd.DataFrame:
+    """Daily values of one index (named as in NSE's file) for start..end."""
+    cur = conn.execute(
+        f"SELECT {', '.join(INDEX_LEVEL_COLUMNS)} FROM index_levels WHERE index_name = %s "
+        "AND trade_date BETWEEN %s AND %s ORDER BY trade_date", (file_name, start, end))
+    return pd.DataFrame(cur.fetchall(), columns=INDEX_LEVEL_COLUMNS)

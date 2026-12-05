@@ -482,6 +482,41 @@ def ingest_share_capital(conn: psycopg.Connection, settings: Settings, start: da
             "rows": rows, "first_date": first, "last_date": last}
 
 
+def ingest_index_levels(conn: psycopg.Connection, settings: Settings, start: date, end: date,
+                        client: PoliteClient | None = None, download: bool = True) -> dict:
+    """NSE's daily index file for every loaded session in start..end (downloaded if missing and
+    ``download``), validated and stored. A session with no file is listed, never filled in."""
+    from aura.data import index_levels
+
+    client = client or PoliteClient(settings.request_delay_seconds, settings.request_timeout_seconds,
+                                    settings.max_retries)
+    exceptions = index_levels.read_exceptions()
+    loaded, missing, invalid, rows = [], [], [], 0
+    for d in repo.load_calendar(conn):
+        if not start <= d <= end:
+            continue
+        path = index_levels.cache_path(settings.raw_dir, d)
+        if not path.is_file() and download:
+            path = index_levels.fetch(client, settings.raw_dir, d)
+        if path is None or not path.is_file():
+            missing.append(d)
+            continue
+        try:
+            df = index_levels.read(path, expected=d, written_as=exceptions.get(d))
+        except index_levels.IndexFileError as e:
+            invalid.append((d, str(e)))
+            continue
+        rows += repo.upsert_index_levels(conn, df, sha256_file(path))
+        loaded.append(d)
+    conn.commit()
+    breaks = pd.DataFrame()
+    if loaded:
+        nifty = repo.load_index_levels(conn, index_levels.FILE_NAMES["NIFTY 50"], min(loaded), max(loaded))
+        breaks = index_levels.points_change_breaks(nifty)
+    return {"sessions_loaded": len(loaded), "sessions_without_file": missing, "invalid_files": invalid,
+            "nifty50_points_change_breaks": breaks, "rows": rows}
+
+
 def reconcile_share_capital(conn: psycopg.Connection, settings: Settings) -> dict:
     """Compare MCAP share-count changes with recorded actions; store nse_mcap actions.
 

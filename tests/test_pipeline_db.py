@@ -5,17 +5,23 @@ Run with:  AURA_TEST_DATABASE_URL=postgresql://.../aura_test pytest -m db
 
 from datetime import date
 
+import pandas as pd
 import pytest
+from synthetic import (
+    CORPORATE_ACTIONS_CSV,
+    HOLIDAY,
+    NIFTY_CHANGES_CSV,
+    NIFTY_SNAPSHOT_CSV,
+    TRADING_DAYS,
+    url_map,
+)
 
+from aura import pipeline
 from aura.config import Settings
 from aura.data.http import NotFound, PoliteClient
 from aura.data.membership import MembershipError
 from aura.db import repository as repo
 from aura.db.connection import connect, init_schema
-from aura import pipeline
-from synthetic import (
-    CORPORATE_ACTIONS_CSV, HOLIDAY, NIFTY_CHANGES_CSV, NIFTY_SNAPSHOT_CSV, TRADING_DAYS, url_map,
-)
 
 pytestmark = pytest.mark.db
 
@@ -56,7 +62,19 @@ def loaded(conn, tmp_path):
     (tmp_path / "chg.csv").write_text(NIFTY_CHANGES_CSV)
     pipeline.load_index_inputs(conn, "NIFTY 50", tmp_path / "snap.csv", date(2024, 7, 12), tmp_path / "chg.csv")
     pipeline.rebuild_membership(conn, "NIFTY 50", coverage_start=date(2024, 7, 1))
+    add_index_levels(conn, TRADING_DAYS)
     return conn, settings, fake, summary
+
+
+def add_index_levels(conn, days, name="Nifty 50"):
+    """Synthetic NIFTY 50 levels (test data, not NSE's)."""
+    df = pd.DataFrame({"index_name": name, "trade_date": days, "open": 100.0, "high": 101.0, "low": 99.0,
+                       "close": [100.0 + i for i in range(len(days))]})
+    for c in repo.INDEX_LEVEL_COLUMNS:
+        if c not in df:
+            df[c] = None
+    repo.upsert_index_levels(conn, df, "synthetic")
+    conn.commit()
 
 
 def test_ingest_both_formats_and_holiday(loaded):
@@ -249,8 +267,9 @@ def test_migration_upgrades_a_version_1_database(db_url):
         assert current_version(c) == 1
         applied = init_schema(c)
         assert applied == ["0002_day_verification.sql", "0003_corporate_action_known_by.sql",
-                           "0004_action_sources_share_capital.sql", "0005_ca_export_rows.sql"]
-        assert current_version(c) == 5
+                           "0004_action_sources_share_capital.sql", "0005_ca_export_rows.sql",
+                           "0006_index_levels.sql"]
+        assert current_version(c) == 6
         assert c.execute("SELECT count(*) FROM source_files").fetchone()[0] == 1  # data kept
         assert init_schema(c) == []  # idempotent
 
@@ -578,6 +597,21 @@ def test_gateway_refuses_raw_prices_and_unaccepted_ranges(loaded, tmp_path, monk
     with pytest.raises(PriceDiscontinuityError, match="DEF"):
         load_backtest_data(conn, date(2024, 7, 8), date(2024, 7, 12), adjust="split", expected_size=3,
                            exceptions_path=exc)
+
+
+def test_gateway_returns_index_levels_and_refuses_a_session_without_one(loaded, tmp_path):
+    from aura.backtest_data import IndexLevelCoverageError, load_backtest_data
+
+    conn = loaded[0]
+    exc = _size_exceptions(tmp_path)
+    b = load_backtest_data(conn, date(2024, 7, 1), date(2024, 7, 12), expected_size=3, exceptions_path=exc)
+    assert list(b.index_levels["trade_date"]) == TRADING_DAYS
+    assert list(b.index_levels.columns) == ["trade_date", "open", "high", "low", "close"]
+    conn.execute("DELETE FROM index_levels WHERE trade_date = '2024-07-09'")
+    conn.commit()
+    with pytest.raises(IndexLevelCoverageError, match="2024-07-09"):
+        load_backtest_data(conn, date(2024, 7, 1), date(2024, 7, 12), expected_size=3, exceptions_path=exc)
+    load_backtest_data(conn, date(2024, 7, 10), date(2024, 7, 12), expected_size=3, exceptions_path=exc)
 
 
 def test_gateway_never_marks_a_member_without_a_price_tradable(loaded, tmp_path):

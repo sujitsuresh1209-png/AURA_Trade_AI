@@ -19,7 +19,7 @@ SRC = Path(aura.__file__).resolve().parent
 GUARDED = {
     "load_prices", "last_rows_before", "first_sessions", "price_listing_spans", "compute_continuity",
     "adjust_prices", "share_count_adjustments", "share_count_decisions", "_prices_for_security",
-    "_security_inputs",
+    "_security_inputs", "load_index_levels",
 }
 
 # (file, enclosing function, callee): every allowed call, and why.
@@ -27,6 +27,7 @@ ALLOWED = {
     # The restricted price path and the gateway.
     ("pipeline.py", "get_prices", "_prices_for_security"),
     ("backtest_data.py", "load_backtest_data", "_prices_for_security"),
+    ("backtest_data.py", "load_backtest_data", "load_index_levels"),
     ("pipeline.py", "_prices_for_security", "_security_inputs"),
     ("pipeline.py", "_prices_for_security", "adjust_prices"),
     ("pipeline.py", "_security_inputs", "load_prices"),
@@ -43,6 +44,7 @@ ALLOWED = {
     ("pipeline.py", "run_quality", "last_rows_before"),
     ("pipeline.py", "verify_calendar", "compute_continuity"),  # holiday vs missing-day check
     ("pipeline.py", "rebuild_securities", "price_listing_spans"),  # security master spans
+    ("pipeline.py", "ingest_index_levels", "load_index_levels"),  # points-change continuity check
     # The adjustment engine itself.
     ("data/adjust.py", "adjust_prices", "share_count_adjustments"),
     ("data/adjust.py", "share_count_adjustments", "share_count_decisions"),
@@ -53,6 +55,7 @@ ALLOWED_SQL = {
     ("db/repository.py", "upsert_prices"), ("db/repository.py", "load_prices"),
     ("db/repository.py", "last_rows_before"), ("db/repository.py", "compute_continuity"),
     ("db/repository.py", "price_listing_spans"), ("db/repository.py", "first_sessions"),
+    ("db/repository.py", "upsert_index_levels"), ("db/repository.py", "load_index_levels"),
     ("pipeline.py", "session_lookup.session_of"),  # session dates for share-capital matching
     ("pipeline.py", "audit_corporate_actions"),  # first price date, for the audit table
     ("pipeline.py", "universe"),  # tradable flag: does a price exist that day
@@ -83,7 +86,7 @@ class _Visitor(ast.NodeVisitor):
         self.generic_visit(n)
 
     def visit_Constant(self, n):
-        if isinstance(n.value, str) and "eod_prices_raw" in n.value:
+        if isinstance(n.value, str) and ("eod_prices_raw" in n.value or "index_levels" in n.value):
             self.sql.add((self.rel, ".".join(self.stack)))
 
 
@@ -147,3 +150,20 @@ def test_the_scan_catches_a_bypassing_backtester(tmp_path):
     assert calls == {("backtest/engine.py", "run", "load_prices"), ("backtest/engine.py", "run", "adjust_prices")}
     assert sql == {("backtest/engine.py", "run")}
     assert overrides == [("backtest/engine.py", "run", "allow_unverified", "True")]
+
+
+RESEARCH_PACKAGES = ("backtesting", "strategies", "models", "experiments", "costs")
+FORBIDDEN_IMPORTS = ("aura.db", "aura.pipeline", "aura.data", "psycopg")
+
+
+def test_research_packages_import_no_database_or_pipeline_module():
+    # The backtester, strategies, models and experiments get market data only from
+    # load_backtest_data (experiments call it; the others receive its result).
+    bad = []
+    for pkg in RESEARCH_PACKAGES:
+        for f in sorted((SRC / pkg).rglob("*.py")) if (SRC / pkg).is_dir() else []:
+            for n in ast.walk(ast.parse(f.read_text())):
+                names = [a.name for a in n.names] if isinstance(n, ast.Import) else \
+                    [n.module or ""] if isinstance(n, ast.ImportFrom) else []
+                bad += [(f.relative_to(SRC).as_posix(), m) for m in names if m.startswith(FORBIDDEN_IMPORTS)]
+    assert bad == []
