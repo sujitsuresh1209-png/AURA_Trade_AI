@@ -77,7 +77,7 @@ A broader universe needs further validation (section 6e, Limitations).
 | PRAXIS 2023 and GANGAFORGE rights discrepancies | **Investigated**: inputs confirmed, the market did not move by TERP; both restricted | 6e |
 | No unverified or unresolved adjustment can enter a backtest silently | **PASS** (enforced in `get_prices` and the backtest gate; regression tests) | 6e, 8a |
 | NIFTY 50 eligibility, every session 2023-01-02 to 2026-12-03 | **PASS** per session (972 of 972). Full range **refused** (5 unverified events); 6 accepted ranges | 8a |
-| Tests from a clean clone, and CI | see section 10 | 10 |
+| Tests from a clean clone, and CI | **PASS** (215 tests, 87% coverage; CI green) | 10 |
 
 ## Data used
 
@@ -835,8 +835,8 @@ of an action, so the move cannot be shown to be one (section 6d).
 | Check | Status | Evidence |
 |---|---|---|
 | Full suite, working tree | **PASS** | `pytest --cov=aura`: 215 passed, 87% line coverage |
-| Full suite, fresh clone | CLEAN_CLONE_STATUS | CLEAN_CLONE_TEXT |
-| GitHub Actions | CI_STATUS | CI_TEXT |
+| Full suite, fresh clone | **PASS** | Fresh clone of `claude/funny-tesla-tho6av` at `56a1a36`, `pip install -e ".[dev]"` in a new virtual environment, `pytest --cov=aura` against a new empty PostgreSQL database: 215 passed, 87% line coverage |
+| GitHub Actions | **PASS** | The `tests` workflow succeeded for `56a1a36` (run 47484148505) |
 | Export import into a clean database | **PASS** | See "Clean rebuild" below |
 | Raw prices unchanged | **PASS** | md5 `b0dec29e19a088a8241458dea2a4e47d` over all 2,271,647 rows of `eod_prices_raw`, before and after 48 adjusted-price calls (24 symbols, both modes), on 2026-12-04 and again on 2026-12-05. Also tested on every run by `test_export_import_leaves_raw_prices_unchanged` |
 | Lint (`ruff check`) | **PASS** (no new findings) | Every new file is clean; the changed files have fewer findings than before. The older findings in untouched files remain; CI does not run ruff |
