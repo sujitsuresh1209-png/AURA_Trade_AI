@@ -354,6 +354,8 @@ def adjust_prices(
 
         if mode == "total":
             divs = actions[(actions["action_type"] == "dividend") & actions["cash_amount"].notna()]
+            if len(dates):
+                divs = divs[divs["ex_date"] <= dates.max()]  # no session on/after: changes nothing
             if "parse_status" in divs:
                 # A dividend is too small to confirm from prices, so one needing review (withdrawn
                 # by NSE, or an ambiguous amount such as "RS 2,50") is never applied.

@@ -312,6 +312,25 @@ def cmd_report_events(args) -> int:
     return 0
 
 
+def cmd_backtest_data(args) -> int:
+    from aura.backtest_data import load_backtest_data
+
+    with _connect() as conn:
+        b = load_backtest_data(conn, args.start, args.end, args.index, args.adjust, args.expected_size,
+                               Path(args.exceptions))
+    m = b.members
+    print(f"{args.index} {args.start}..{args.end} ({args.adjust}): accepted by the backtest gate")
+    print(f"  {m['trade_date'].nunique()} sessions, {m['security_id'].nunique()} member securities, "
+          f"{len(b.prices)} price rows, {int((~m['tradable']).sum())} member-sessions not tradable")
+    for sym, g in m[~m["tradable"]].groupby("symbol", dropna=False):
+        print(f"  not tradable: {sym} {g['trade_date'].min()}..{g['trade_date'].max()} ({len(g)} sessions)")
+    if args.out:
+        b.prices.to_csv(args.out, index=False)
+        m.to_csv(Path(args.out).with_suffix(".members.csv"), index=False)
+        print(f"Wrote {args.out} and {Path(args.out).with_suffix('.members.csv')}")
+    return 0
+
+
 def cmd_universe(args) -> int:
     from aura.pipeline import universe
 
@@ -417,6 +436,16 @@ def build_parser() -> argparse.ArgumentParser:
     cu.add_argument("--adjust", choices=["none", "split", "total"], default="total",
                     help="price mode whose adjustments must all be verified (default total)")
     cu.set_defaults(func=cmd_check_universe)
+
+    bd = sub.add_parser("backtest-data", help="gate-checked prices and membership for a backtest (no simulation)")
+    bd.add_argument("--start", type=_date, required=True)
+    bd.add_argument("--end", type=_date, required=True)
+    bd.add_argument("--index", default="NIFTY 50")
+    bd.add_argument("--adjust", choices=["split", "total"], default="total")
+    bd.add_argument("--expected-size", type=int, default=50)
+    bd.add_argument("--exceptions", default="reference/nifty50_size_exceptions.csv")
+    bd.add_argument("--out", help="write the prices to this CSV (and members to .members.csv)")
+    bd.set_defaults(func=cmd_backtest_data)
 
     ce = chk.add_parser("eligibility", help="per-session backtest-data eligibility and accepted ranges")
     ce.add_argument("--start", type=_date, required=True)

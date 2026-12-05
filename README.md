@@ -170,6 +170,10 @@ aura quality
   session: verified membership, a price for every listed member, no discontinuity, no
   unverified adjustment. It lists the sub-ranges the backtest gate accepts.
   `aura check universe --start … --end …` is the gate itself.
+- **Load backtest data.** `aura backtest-data --start … --end …` is the one entry point for
+  backtest data. It runs the gate, then returns the members' adjusted prices for each
+  session and which members were tradable. It refuses raw prices, and no command-line
+  option overrides it.
 - **Check the availability assumption.** `aura report publication-times` compares the
   server's publication time against the assumed end-of-day availability time (23:59 IST by
   default; set it with `AURA_EOD_AVAILABLE_TIME`).
@@ -204,6 +208,11 @@ with connect(get_settings().database_url) as conn:
     df = get_prices(conn, "RELIANCE", adjust="total")   # "none" | "split" | "total"
 ```
 
+A backtest takes its data only from `aura.backtest_data.load_backtest_data(conn, start, end)`.
+That runs the gate and refuses ranges it doesn't accept. `get_prices` is for research and
+charts. `tests/test_backtest_gate_architecture.py` fails if package code reads prices any
+other way or passes a diagnostic override.
+
 Use `split` adjustment for indicators and price levels, and `total` for return
 calculations. Adjusted prices are anchored at `end`: an event after `end` changes nothing
 returned. `get_prices` raises `PriceDiscontinuityError` or `UnverifiedAdjustmentError`
@@ -226,6 +235,13 @@ AURA_TEST_DATABASE_URL=postgresql://aura:aura@localhost:5432/aura_test pytest -q
 ```
 
 GitHub Actions runs both on every push.
+
+Read-only integration tests against a database built from the genuine NSE files are
+skipped unless you point them at it:
+
+```bash
+AURA_REAL_DATABASE_URL=postgresql://.../aura_real pytest -m realdata
+```
 
 ## Known limitations and assumptions
 

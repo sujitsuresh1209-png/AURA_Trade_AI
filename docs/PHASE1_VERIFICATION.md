@@ -77,7 +77,9 @@ A broader universe needs further validation (section 6e, Limitations).
 | PRAXIS 2023 and GANGAFORGE rights discrepancies | **Investigated**: inputs confirmed, the market did not move by TERP; both restricted | 6e |
 | No unverified or unresolved adjustment can enter a backtest silently | **PASS** (enforced in `get_prices` and the backtest gate; regression tests) | 6e, 8a |
 | NIFTY 50 eligibility, every session 2023-01-02 to 2026-12-03 | **PASS** per session (972 of 972). Full range **refused** (5 unverified events); 6 accepted ranges | 8a |
-| Tests from a clean clone, and CI | **PASS** (215 tests, 87% coverage; CI green) | 10 |
+| Every normal backtest entry point uses the enforced restrictions | **PASS**: one entry point, `load_backtest_data`; bypasses fail an architecture test | 8b |
+| Integration tests on the genuine database (accepted range, GRASIM, ITC, TATAMOTORS, discontinuity, not yet listed, after-end actions, six ranges) | **PASS** (24 of 24) | 8b |
+| Tests from a clean clone, and CI | see section 10 | 10 |
 
 ## Data used
 
@@ -533,13 +535,19 @@ The rule is enforced in code:
 - `get_prices` raises `PriceDiscontinuityError` for any range that uses prices on both
   sides of a listed break. A range on one side is allowed. Diagnostics must opt out
   explicitly (`allow_discontinuities=True`).
+- Correction (audit of 2026-12-05, section 8b): the 13 capital-reduction relistings came
+  back under a new ISIN, so the security master already keeps each one as a separate
+  security. No single series spans those breaks, and the crossing check is a second line
+  of defence for them. It is the active guard for the four breaks within one security:
+  BESTAGRO, GRAUWEIL, LANCER and UEL.
 - `aura check universe` (`check_universe`) refuses a backtest range in which an index
   member, under its symbol on either side, has a listed break.
 - The quality report keeps the three errors as **errors**. It adds a note that the break
   is listed and enforced, and nothing is suppressed.
 
-On the real database, `aura check universe --start 2023-01-02 --end 2026-12-03` passes for
-NIFTY 50 (exit 0): no NIFTY 50 member has a listed break. `get_prices` refuses BESTAGRO,
+On the real database no NIFTY 50 member has a listed break. On 2026-12-04,
+`aura check universe --start 2023-01-02 --end 2026-12-03` passed (exit 0); since 2026-12-05
+it is refused for the unverified events of section 8a. `get_prices` refuses BESTAGRO,
 LANCER and UEL over their full histories, and returns BESTAGRO from 2024-04-10 (657
 sessions) or to 2023-07-26 (140 sessions).
 
@@ -776,6 +784,109 @@ another adjusted-price source for the demergers), or an engine that handles the 
 stock without its adjusted series across the date. Phase 1 provides neither, and the gate
 refuses.
 
+### 8b. Backtest-gate security and integration audit (2026-12-05)
+
+**The entry point.** Phase 1 has no backtester; that is Phase 2. Before this audit, a
+caller had to combine `universe()`, `get_prices()` and `check_universe()` itself, and
+nothing forced it to. In particular, `get_prices(adjust="none")` or `repo.load_prices()`
+returned raw prices with no gate.
+
+There is now one entry point for backtest data, `aura.backtest_data.load_backtest_data`
+(CLI: `aura backtest-data`). It contains no strategy, cost or simulation logic. It does
+three things:
+
+1. It runs `check_universe` for the whole range: membership, price coverage, listed
+   discontinuities, and unverified events. It raises before returning anything.
+2. It fetches each member's prices through the same restricted path as `get_prices`
+   (`_prices_for_security`), with both overrides pinned to `False`. The range runs from
+   the start to the member's last membership date in the range, anchored at that date.
+3. It returns a `tradable` flag for each session and member, true only if the member has a
+   price that day.
+
+It refuses `adjust="none"` and has no override parameter.
+
+**Entry points and how each is restricted.**
+
+| Entry point | Restriction |
+|---|---|
+| `load_backtest_data`, `aura backtest-data` | The full gate, then the restricted price path. Overrides are pinned to `False`; raw prices are refused |
+| `get_prices`, `aura prices` | Discontinuity and unverified-event checks are on by default. The two diagnostic keyword overrides exist only in the Python API and are not exposed by the CLI |
+| `check_universe`, `aura check universe` | Membership, coverage, discontinuity and unverified-event checks. Defaults to `--adjust total` |
+| `universe`, `backtest_eligibility`, `aura check eligibility` | Read-only reports. They return no adjusted prices |
+| Internal raw readers (`repo.load_prices` and others), `adjust_prices` | Called only from the allowlisted functions below |
+
+**How bypasses are blocked.** `tests/test_backtest_gate_architecture.py` parses every module
+in `src/aura` and fails if any function not on its allowlist does one of these:
+- calls a function that reads price rows or builds adjusted series (`load_prices`,
+  `adjust_prices`, `share_count_decisions`, `_prices_for_security` and others);
+- queries `eod_prices_raw`;
+- passes `allow_unverified` or `allow_discontinuities` at all.
+
+The only keyword uses are the gateway's two literal `False` values. A negative test shows
+the scan catches a mock `backtest/engine.py` that reads raw prices, calls `adjust_prices`,
+passes `allow_unverified=True` and queries the price table. The CLI help contains no
+override. The allowed readers are:
+- the restricted path;
+- the gate checks;
+- the quality, reconciliation, calendar, security-master and audit functions.
+
+None of them returns adjusted prices to a caller.
+
+**Limitation.** Python cannot stop code outside the package (a notebook, say) from calling
+a private function directly. The guarantee covers project code, so Phase 2 must live in
+the package, where CI checks it.
+
+**Integration tests on the genuine database.** `tests/test_real_backtest_gate.py`, marker
+`realdata`, read-only. It is skipped in CI, which has no copy of the NSE data.
+
+```bash
+AURA_REAL_DATABASE_URL=postgresql://.../aura_real pytest -m realdata -v tests/test_real_backtest_gate.py
+```
+
+Run on 2026-12-05: **24 passed** in 150 s.
+
+| Test | Result |
+|---|---|
+| Each of the six accepted ranges loads through `load_backtest_data`, in both `total` and `split` modes (12 cases). Every session is present with 50 or 51 members. `tradable` is true exactly when a price exists. Only JIOFIN, ITCHOTELS, TMCV and KWIL are ever untradable. Every series ends with `adj_factor` 1, and no price falls outside the range | PASS |
+| Each of the first five ranges, extended by one session, is refused at the entry point (5 cases; the sixth ends at the last session) | PASS |
+| GRASIM rights: 2023-06-01..2024-06-28 is refused by `load_backtest_data` and by `get_prices("GRASIM")`, in both modes | PASS |
+| ITC demerger: 2024-10-01..2025-03-31 is refused, likewise | PASS |
+| TATAMOTORS demerger: 2025-09-01..2025-10-31 is refused, likewise (`get_prices("TMPV")`) | PASS |
+| Documented discontinuity: BESTAGRO 2023-01-02..2024-12-31 is refused in raw, split and total modes, and from 2024-04-10 is allowed. UEL is refused. MELSTAR's old and new listings are separate securities, with no series across the break | PASS |
+| A member discontinuity (a RELIANCE row injected into a temporary copy of the list) is refused by `load_backtest_data` | PASS |
+| Not yet listed: KWIL is untradable on exactly 2025-12-05..2026-02-13 (49 sessions) and tradable from its first session, 2026-02-16. `universe(2023-07-20)` marks JIOFIN untradable, with 50 tradable members | PASS |
+| No actions after the end: HDFCBANK up to 2025-08-25 has factor 1 throughout, and up to 2025-08-26 has 0.5 before its bonus. RELIANCE in the first accepted range carries its 2023 demerger factor (2580/2841.85) and not its 2024 bonus | PASS |
+
+**The six accepted ranges at the entry point** (`aura backtest-data`, total mode, on the
+genuine database, 2026-12-05):
+
+| Command | Exit | Output |
+|---|---|---|
+| `aura backtest-data --start 2023-01-02 --end 2024-01-09` | 0 | 253 sessions, 52 member securities, 12,794 price rows; not tradable: JIOFIN 2023-07-20..2023-08-18 (21 sessions) |
+| `aura backtest-data --start 2024-01-10 --end 2025-01-03` | 0 | 245 sessions, 53 securities, 12,665 rows; none untradable |
+| `aura backtest-data --start 2025-01-06 --end 2025-10-13` | 0 | 192 sessions, 55 securities, 10,096 rows; not tradable: ITCHOTELS 2025-01-06..2025-01-28 (17) |
+| `aura backtest-data --start 2025-10-14 --end 2025-11-14` | 0 | 22 sessions, 51 securities, 1,103 rows; not tradable: TMCV 2025-10-14..2025-11-11 (19) |
+| `aura backtest-data --start 2025-11-17 --end 2025-12-04` | 0 | 14 sessions, 50 securities, 700 rows; none untradable |
+| `aura backtest-data --start 2025-12-05 --end 2026-12-03` | 0 | 246 sessions, 52 securities, 12,510 rows; not tradable: KWIL 2025-12-05..2026-02-13 (49) |
+| `aura backtest-data --start 2023-01-02 --end 2024-01-10` | 1 | `UnverifiedAdjustmentError: index members' total-adjusted prices in 2023-01-02..2024-01-10 span unverified corporate actions: GRASIM rights 2024-01-10 (unverified_not_checkable)` |
+
+The sessions add up to 972, every session in the data. These figures match the eligibility
+check (section 8a), now produced by the entry point itself.
+
+The runs log `not applying dividend needing review` for HINDALCO 2024-08-09 (₹3.50) and
+TRENT 2026-06-12 (₹6). Both are listings NSE later replaced for the same session: HINDALCO
+by ₹3.5, and TRENT by the corrected ₹4. The replacement is the one applied, and the
+withdrawn listing is classified `superseded_by_later_listing`. The warning is expected and
+is not suppressed.
+
+**Synthetic tests in CI** (`tests/test_pipeline_db.py`, 3 new) run on every CI build. They
+check the gateway's point-in-time anchoring, raw-mode refusal, unverified and
+discontinuity refusal, and `tradable` handling.
+
+**Fix found by this audit.** `adjust_prices` logged "not applying dividend needing review"
+for dividends dated after the series ended. Those dividends were already not applied
+(defect 30); they are now dropped before the log.
+
 ### 9. Full data-quality report on the real data: FAIL
 
 Re-run on 2026-12-04 after the export was imported and reconciled, and again on 2026-12-05
@@ -834,12 +945,19 @@ of an action, so the move cannot be shown to be one (section 6d).
 
 | Check | Status | Evidence |
 |---|---|---|
-| Full suite, working tree | **PASS** | `pytest --cov=aura`: 215 passed, 87% line coverage |
-| Full suite, fresh clone | **PASS** | Fresh clone of `claude/funny-tesla-tho6av` at `56a1a36`, `pip install -e ".[dev]"` in a new virtual environment, `pytest --cov=aura` against a new empty PostgreSQL database: 215 passed, 87% line coverage |
-| GitHub Actions | **PASS** | The `tests` workflow succeeded for `56a1a36` (run 47484148505) |
+| Full suite, working tree | **PASS** | `pytest --cov=aura`: 224 passed, 24 skipped (the `realdata` tests, run separately: 24 passed), 87% line coverage |
+| Full suite, fresh clone | **NOT VERIFIED** | pending: run after this commit |
+| GitHub Actions | **NOT VERIFIED** | pending |
 | Export import into a clean database | **PASS** | See "Clean rebuild" below |
 | Raw prices unchanged | **PASS** | md5 `b0dec29e19a088a8241458dea2a4e47d` over all 2,271,647 rows of `eod_prices_raw`, before and after 48 adjusted-price calls (24 symbols, both modes), on 2026-12-04 and again on 2026-12-05. Also tested on every run by `test_export_import_leaves_raw_prices_unchanged` |
 | Lint (`ruff check`) | **PASS** (no new findings) | Every new file is clean; the changed files have fewer findings than before. The older findings in untouched files remain; CI does not run ruff |
+
+**Tests added by the gate audit, 2026-12-05 (33).**
+- `tests/test_backtest_gate_architecture.py` (6) is the static bypass check, with a
+  negative test.
+- `tests/test_pipeline_db.py` (3, synthetic database) covers the gateway.
+- `tests/test_real_backtest_gate.py` (24, `realdata`) runs on the genuine database. It is
+  skipped in CI.
 
 **Tests added on 2026-12-05 (23).**
 - `tests/test_event_verification.py` (17 cases) uses the real prices and terms of TATACONSUM, GRASIM, ADANIENT, PRAXIS (2023, 2026), GANGAFORGE, 5PAISA, QUINT, RELIANCE/JIOFIN, ITC, TATAMOTORS, HINDUNILVR, BAJFINANCE, TRENT and SKIPPER. It also checks the committed evidence files.
@@ -994,9 +1112,11 @@ Each condition the user set for this recommendation is met:
 
 **Conditions of the restricted approval** (all enforced by code):
 - the research universe is NIFTY 50;
-- backtests run only on ranges `aura check universe` accepts (default `--adjust total`);
-- prices come from `get_prices`, without the diagnostic opt-outs;
-- members marked `tradable=False` are not traded.
+- backtest data comes only from `load_backtest_data` / `aura backtest-data`. That runs the
+  gate, refuses raw prices, and accepts only the ranges `aura check universe` accepts;
+- no diagnostic override is used. The architecture test fails if package code passes one;
+- members marked `tradable=False` are not traded;
+- Phase 2 code lives in the `aura` package, so the architecture test covers it.
 
 **Not covered by the recommendation:** any other universe; ranges across the five
 restricted dates; and the whole-market data system, which is not claimed to be validated.
@@ -1072,6 +1192,17 @@ aura report events
 
 ```bash
 aura check eligibility --start 2023-01-02 --end 2026-12-03
+```
+
+```bash
+aura backtest-data --start 2023-01-02 --end 2024-01-09
+```
+
+Repeat `aura backtest-data` for the other five accepted ranges (section 8b). Then run the
+read-only integration tests against the genuine database:
+
+```bash
+AURA_REAL_DATABASE_URL=postgresql://.../aura_real pytest -m realdata -v tests/test_real_backtest_gate.py
 ```
 
 ```bash

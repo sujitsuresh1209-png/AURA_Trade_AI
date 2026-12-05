@@ -30,4 +30,7 @@ aura = ["db/schema.sql", "db/migrations/*.sql"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["db: integration tests that need PostgreSQL (set AURA_TEST_DATABASE_URL)"]
+markers = [
+    "db: integration tests that need PostgreSQL (set AURA_TEST_DATABASE_URL)",
+    "realdata: read-only integration tests on the genuine NSE database (set AURA_REAL_DATABASE_URL)",
+]

@@ -88,7 +88,8 @@ know whether it was in NIFTY 50 on that date, and account for corporate actions.
 | Point-in-time NIFTY 50 membership | yes | PASS: 2023-01-01 to 2026-12-03, 4 size periods all officially explained |
 | Backtest gate (membership, price coverage, discontinuities, unverified adjustments) | yes | PASS: NIFTY 50 eligible on all 972 sessions; full range refused at 5 unverified member events; 6 accepted ranges |
 | Validation checks and quality reports | yes | PASS for the checks; data: 2023 and 2025 pass, 2024 and 2026 fail (3 errors) |
-| Tests | 215 passing, 87% line coverage | n/a |
+| Single backtest data entry point (`load_backtest_data`, `aura backtest-data`); bypasses fail an architecture test | yes | PASS: six accepted ranges load through it; 24 read-only integration tests on the genuine data pass |
+| Tests | 224 passing (+24 genuine-data tests run separately), 87% line coverage | n/a |
 
 **Phase 1: restricted approval recommended for the NIFTY 50 research universe only**, with
 backtests confined to the ranges the gate accepts. It is not approved for the market as a

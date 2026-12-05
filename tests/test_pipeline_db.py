@@ -524,3 +524,74 @@ def test_backtest_eligibility_checks_every_session_and_finds_accepted_ranges(loa
     assert restricting[["symbol", "status"]].values.tolist() == [["RELIANCE", "unverified_not_checkable"]]
     with pytest.raises(Exception, match="RELIANCE rights"):
         pipeline.check_universe(conn, "NIFTY 50", date(2024, 7, 1), date(2024, 7, 12), 3, exc, "split")
+
+
+# --- The backtest data gateway (synthetic fixture) ---
+
+
+def _size_exceptions(tmp_path):
+    exc = tmp_path / "exceptions.csv"
+    exc.write_text("index_name,start_date,end_date,size,source\nNIFTY 50,2024-07-01,2024-07-03,2,synthetic test\n")
+    return exc
+
+
+def test_gateway_returns_gate_checked_point_in_time_data(loaded, tmp_path):
+    from aura.backtest_data import load_backtest_data
+
+    conn = loaded[0]
+    exc = _size_exceptions(tmp_path)
+    b = load_backtest_data(conn, date(2024, 7, 1), date(2024, 7, 12), adjust="total", expected_size=3,
+                           exceptions_path=exc)
+    assert set(b.members["trade_date"]) == set(TRADING_DAYS) and b.members["tradable"].all()
+    by = {sym: g for sym, g in b.prices.groupby("symbol")}
+    # ABC left the index on 07-10: its prices stop at its last membership date.
+    abc = b.prices[b.prices["security_id"] == b.members.set_index("symbol").loc["ABC", "security_id"].iloc[0]]
+    assert abc["trade_date"].max() == date(2024, 7, 10)
+    assert (b.prices.groupby("security_id")["adj_factor"].last() == 1).all()
+    assert (by["RELIANCE"].loc[by["RELIANCE"]["trade_date"] < date(2024, 7, 9), "adj_factor"] < 1).all()
+    # Point in time: the RELIANCE dividend on 07-09 is after this range's end, so not applied.
+    early = load_backtest_data(conn, date(2024, 7, 3), date(2024, 7, 8), adjust="total", expected_size=3,
+                               exceptions_path=exc)
+    rel = early.prices[early.prices["symbol"] == "RELIANCE"]
+    assert (rel["adj_factor"] == 1).all() and (rel["adj_close"] == rel["close"]).all()
+
+
+def test_gateway_refuses_raw_prices_and_unaccepted_ranges(loaded, tmp_path, monkeypatch):
+    from aura.backtest_data import load_backtest_data
+    from aura.data import discontinuities
+    from aura.data.discontinuities import PriceDiscontinuityError
+    from aura.data.event_verification import UnverifiedAdjustmentError
+
+    conn = loaded[0]
+    exc = _size_exceptions(tmp_path)
+    with pytest.raises(ValueError, match="adjusted prices"):
+        load_backtest_data(conn, date(2024, 7, 1), date(2024, 7, 12), adjust="none", expected_size=3,
+                           exceptions_path=exc)
+    add_action(conn, "RELIANCE", date(2024, 7, 8), "rights", 1, 10, 2900.0, 10.0)
+    with pytest.raises(UnverifiedAdjustmentError, match="RELIANCE rights 2024-07-08"):
+        load_backtest_data(conn, date(2024, 7, 1), date(2024, 7, 12), adjust="split", expected_size=3,
+                           exceptions_path=exc)
+    load_backtest_data(conn, date(2024, 7, 8), date(2024, 7, 12), adjust="split", expected_size=3,
+                       exceptions_path=exc)
+    # A listed discontinuity of a member (DEF, test row) is refused through the gateway too.
+    monkeypatch.setattr(discontinuities, "DEFAULT_PATH", discontinuity_file(tmp_path))
+    with pytest.raises(PriceDiscontinuityError, match="DEF"):
+        load_backtest_data(conn, date(2024, 7, 8), date(2024, 7, 12), adjust="split", expected_size=3,
+                           exceptions_path=exc)
+
+
+def test_gateway_never_marks_a_member_without_a_price_tradable(loaded, tmp_path):
+    from aura.backtest_data import load_backtest_data
+
+    conn = loaded[0]
+    conn.execute("DELETE FROM eod_prices_raw WHERE symbol = 'DEF' AND trade_date < '2024-07-11'")
+    conn.commit()
+    b = load_backtest_data(conn, date(2024, 7, 1), date(2024, 7, 12), adjust="split", expected_size=3,
+                           exceptions_path=_size_exceptions(tmp_path))
+    m = b.members.set_index(["trade_date", "symbol"])
+    assert not m.loc[(date(2024, 7, 10), "DEF"), "tradable"] and m.loc[(date(2024, 7, 11), "DEF"), "tradable"]
+    sid = m.loc[(date(2024, 7, 10), "DEF"), "security_id"]
+    assert sid not in b.tradable_on(date(2024, 7, 10)) and sid in b.tradable_on(date(2024, 7, 11))
+    priced = set(zip(b.prices["trade_date"], b.prices["security_id"]))
+    assert all((d, s) in priced for d, s, t in zip(b.members["trade_date"], b.members["security_id"],
+                                                   b.members["tradable"]) if t)

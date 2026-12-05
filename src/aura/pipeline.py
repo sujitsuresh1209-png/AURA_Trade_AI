@@ -1050,6 +1050,16 @@ def get_prices(
     sid = resolver.resolve(symbol, as_of or date.max)
     if sid is None:
         raise LookupError(f"unknown symbol {symbol}")
+    return _prices_for_security(conn, master, sid, symbol, start, end, adjust, allow_discontinuities,
+                                discontinuities_path, allow_unverified)
+
+
+def _prices_for_security(
+    conn: psycopg.Connection, master: pd.DataFrame, sid, label: str, start: date | None, end: date | None,
+    adjust: str, allow_discontinuities: bool, discontinuities_path: Path | None, allow_unverified: bool,
+) -> pd.DataFrame:
+    """get_prices for a known security id (shared by get_prices and the backtest gateway)."""
+    symbol = label
     symbols, raw, actions = _security_inputs(conn, sid, master)
     if end:
         raw = raw[raw["trade_date"] <= end]
