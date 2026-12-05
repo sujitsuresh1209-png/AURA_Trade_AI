@@ -7,9 +7,31 @@ The project follows one rule: no model joins the system unless it beats the curr
 strategy on untouched out-of-sample data after realistic costs. See
 [docs/ROADMAP.md](docs/ROADMAP.md) for the locked plan.
 
-> **Current stage: Phase 1, Data foundation.** The pipeline collects, validates and stores
-> NSE end-of-day data, handles corporate actions and answers "which stocks were in
-> NIFTY 50 on date X?". There are no models or trading yet.
+> **Current stage: Phase 2 (backtester, Indian cost model, first XGBoost model) is
+> implemented and awaiting review.** Phase 1 is approved for the restricted NIFTY 50
+> research universe only.
+>
+> The measured result: the first XGBoost model shows **no** out-of-sample advantage. It lost
+> 22% after costs on the untouched 2025-12 to 2026-12 holdout and is rejected as a trading
+> strategy. See [docs/PHASE2_REPORT.md](docs/PHASE2_REPORT.md).
+>
+> There is no live trading, paper trading or broker connection. Phase 3 has not started.
+
+## Phase 2 commands
+
+All research runs go through the Phase 1 gate (`load_backtest_data`), on the six accepted
+NIFTY 50 ranges only. Outputs go to `reports/`, which is not committed.
+
+```bash
+aura ingest index-levels --start 2023-01-02 --end 2026-12-03
+```
+
+```bash
+aura backtest run --config experiments/phase2.toml
+```
+
+The second command runs the development walk-forward on ranges 1–5. Add `--holdout` to
+include range 6; that has been done once, at commit 3e587cf.
 
 ## What Phase 1 gives you
 

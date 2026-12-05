@@ -1,6 +1,6 @@
 # Phase 2 implementation plan: backtester, Indian cost model, first XGBoost model
 
-Status: plan, 2026-12-05. Phase 1 is approved for the restricted NIFTY 50 universe and the
+Status: implemented 2026-12-05 (stages 0–6 done; holdout run once at commit 3e587cf). Originally written as the plan, 2026-12-05. Phase 1 is approved for the restricted NIFTY 50 universe and the
 six accepted ranges only (PHASE1_VERIFICATION.md, section 8b). Results go in
 [PHASE2_REPORT.md](PHASE2_REPORT.md).
 

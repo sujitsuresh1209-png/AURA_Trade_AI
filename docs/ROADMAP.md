@@ -97,3 +97,12 @@ whole. Unexplained and unverified events are excluded in code, not resolved. App
 the user's decision; see
 [PHASE1_VERIFICATION.md](PHASE1_VERIFICATION.md#what-is-needed-to-approve-phase-1).
 Phase 2 does not start until it is approved.
+
+**Phase 2 status (2026-12-05).** The user approved Phase 1 for the restricted NIFTY 50
+universe. Phase 2 is implemented: event-driven engine, dated Indian delivery cost model,
+benchmarks, rule-based swing baseline, XGBoost walk-forward and a single holdout run. Its
+acceptance criteria are met; see
+[PHASE2_REPORT.md](PHASE2_REPORT.md#14-final-conclusion).
+
+Under the rule above, the XGBoost model is **not** adopted: it failed every benchmark after
+costs on the untouched holdout. Phase 3 does not start until the user approves Phase 2.
