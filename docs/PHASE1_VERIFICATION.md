@@ -79,7 +79,7 @@ A broader universe needs further validation (section 6e, Limitations).
 | NIFTY 50 eligibility, every session 2023-01-02 to 2026-12-03 | **PASS** per session (972 of 972). Full range **refused** (5 unverified events); 6 accepted ranges | 8a |
 | Every normal backtest entry point uses the enforced restrictions | **PASS**: one entry point, `load_backtest_data`; bypasses fail an architecture test | 8b |
 | Integration tests on the genuine database (accepted range, GRASIM, ITC, TATAMOTORS, discontinuity, not yet listed, after-end actions, six ranges) | **PASS** (24 of 24) | 8b |
-| Tests from a clean clone, and CI | see section 10 | 10 |
+| Tests from a clean clone, and CI | **PASS** (224 tests, 87% coverage; CI green; lint unchanged, new files clean) | 10 |
 
 ## Data used
 
@@ -946,11 +946,11 @@ of an action, so the move cannot be shown to be one (section 6d).
 | Check | Status | Evidence |
 |---|---|---|
 | Full suite, working tree | **PASS** | `pytest --cov=aura`: 224 passed, 24 skipped (the `realdata` tests, run separately: 24 passed), 87% line coverage |
-| Full suite, fresh clone | **NOT VERIFIED** | pending: run after this commit |
-| GitHub Actions | **NOT VERIFIED** | pending |
+| Full suite, fresh clone | **PASS** | Fresh clone of `claude/funny-tesla-tho6av` at `c8f5df2`, `pip install -e ".[dev]"` in a new virtual environment, `pytest --cov=aura` against a new empty PostgreSQL database: 224 passed, 24 skipped (`realdata`), 87% line coverage |
+| GitHub Actions | **PASS** | The `tests` workflow succeeded for `c8f5df2` (run 47486213366). It runs `pytest -q`; the `realdata` tests are skipped there |
 | Export import into a clean database | **PASS** | See "Clean rebuild" below |
 | Raw prices unchanged | **PASS** | md5 `b0dec29e19a088a8241458dea2a4e47d` over all 2,271,647 rows of `eod_prices_raw`, before and after 48 adjusted-price calls (24 symbols, both modes), on 2026-12-04 and again on 2026-12-05. Also tested on every run by `test_export_import_leaves_raw_prices_unchanged` |
-| Lint (`ruff check`) | **PASS** (no new findings) | Every new file is clean; the changed files have fewer findings than before. The older findings in untouched files remain; CI does not run ruff |
+| Lint (`ruff check src tests`) | **PASS** (no new findings) | 60 findings, the same as before the gate audit, all in older code. The new files (`backtest_data.py`, both gate test files) are clean. CI does not run ruff |
 
 **Tests added by the gate audit, 2026-12-05 (33).**
 - `tests/test_backtest_gate_architecture.py` (6) is the static bypass check, with a
