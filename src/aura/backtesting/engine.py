@@ -158,14 +158,20 @@ class Engine:
             # 1. Fill the previous close's orders at this open: sells, then buys.
             pending, book.pending = book.pending, []
             cash_open = pf.cash
+            cash_after_sells = None
             for o in sorted(pending, key=lambda o: (o.side != "sell", o.id)):
                 if o.side == "sell":
                     self._sell(mkt, pf, o, i, "open", sold_today, fills, rejections, trades)
                 else:
+                    if cash_after_sells is None:
+                        cash_after_sells = pf.cash
                     self._buy(mkt, pf, o, i, prev_equity, fills, rejections, sold_today)
-            # Did the buys spend this session's sale proceeds? (T+1 settlement is not modelled.)
-            if pf.cash < cash_open - TOL:
-                same_day_proceeds_sessions += 1
+            # Did this session's buys spend more than the cash held before its sales, i.e. use
+            # same-day sale proceeds? (T+1 settlement is not modelled: PHASE2_REPORT.md s.15.)
+            if cash_after_sells is not None:
+                proceeds = cash_after_sells - cash_open
+                if proceeds > TOL and pf.cash < proceeds - TOL:
+                    same_day_proceeds_sessions += 1
             # 2. Stops, on this session's bar.
             for sid in sorted(pf.positions):
                 pos = pf.positions[sid]

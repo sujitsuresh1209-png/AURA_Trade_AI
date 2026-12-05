@@ -15,6 +15,19 @@ strategy on untouched out-of-sample data after realistic costs. See
 > 22% after costs on the untouched 2025-12 to 2026-12 holdout and is rejected as a trading
 > strategy. See [docs/PHASE2_REPORT.md](docs/PHASE2_REPORT.md).
 >
+> **Phase 2.1 (cost model and accounting verification): CONDITIONAL PASS.**
+> - Cash, holdings and P&L now reconcile every session, against an independent replay of
+>   the fills.
+> - Corporate actions conserve shares, and dividends are counted once.
+> - The cost formulas match an independent calculator.
+> - Four small cost defects and fractional-share trims were corrected; no conclusion
+>   changed.
+> - Broker charges and most statutory rates are secondary-sourced, not verified.
+> - Returns are pre-tax. Settlement is not modelled, but was measured as not affecting any
+>   reported trade.
+>
+> See [section 15 of the report](docs/PHASE2_REPORT.md#15-phase-21-cost-model-and-accounting-verification).
+>
 > There is no live trading, paper trading or broker connection. Phase 3 has not started.
 
 ## Phase 2 commands

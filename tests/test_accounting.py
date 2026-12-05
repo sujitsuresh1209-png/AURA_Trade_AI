@@ -211,3 +211,14 @@ def test_sale_before_the_ex_date_gets_no_dividend_and_buy_on_ex_date_gets_none()
     r2 = run(bars, {D2: [("buy", 1, 9500)]}, factors={1: [0.95, 0.95, 0.95, 1, 1]})
     b2, s2 = r2.fills.iloc[0], r2.fills.iloc[1]
     assert b2["trade_date"] == D3 and s2["quantity"] == pytest.approx(b2["quantity"])  # no entitlement
+
+
+def test_runs_report_sessions_whose_buys_needed_same_day_sale_proceeds():
+    c = PortfolioConstraints(initial_capital=10_000, max_position_fraction=1.0, max_invested_fraction=1.0)
+    bars = {1: flat(100.0), 2: flat(100.0)}
+    # Sell S1 and buy S2 for 9,000 at D2's open: only ~1,000 cash before the sale.
+    tight = run(bars, {D0: [("buy", 1, 9000)], D1: [("sell", 1), ("buy", 2, 9000)]}, constraints=c)
+    assert tight.metrics["sessions_using_same_day_sale_proceeds"] == 1
+    # Same orders with ample cash: the sale proceeds are not needed.
+    ample = run(bars, {D0: [("buy", 1, 9000)], D1: [("sell", 1), ("buy", 2, 9000)]})
+    assert ample.metrics["sessions_using_same_day_sale_proceeds"] == 0

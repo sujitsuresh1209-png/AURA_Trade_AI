@@ -4,6 +4,12 @@ Scope: the NIFTY 50 research universe and the six accepted ranges only, under th
 restricted Phase 1 approval. There is no live or paper trading and no broker connection.
 Phase 3 has not started.
 
+> **Phase 2.1 note (2026-12-05).** Sections 1–14 are the original Phase 2 report and its
+> results (commit 3e587cf, report c562dc0), preserved unchanged. Section 15 records the
+> later cost-model and accounting audit, the corrections it made, and a separately
+> labelled **diagnostic** re-run. That re-run is not an independent validation: range 6
+> had already been observed.
+
 Every statement is labelled:
 - **[fact]**: verified from data or a primary document;
 - **[assumption]**: an experimental choice, stated and fixed in advance;
@@ -590,3 +596,412 @@ advantage over passive benchmarks after Indian delivery costs at ₹1,00,000 cap
 **Caveats.** These are small samples, and no statistical significance is claimed in either
 direction. The index benchmark is price return only. Several cost rates are secondary or
 unverified (section 4). All results are before tax.
+
+## 15. Phase 2.1: cost model and accounting verification
+
+Scope: an audit of the Indian delivery cost model, the historical rate schedules, broker
+charges, portfolio and corporate-action accounting, settlement assumptions and the
+reproducibility of the Phase 2 results.
+- No strategy, feature, target, hyperparameter, threshold, range or Phase 1 restriction was
+  changed.
+- Phase 3 has not started.
+
+**Source access.** Primary documents were limited by what this session could reach:
+- **Read in full:** the NSE circulars NSE/FA/56129, NSE/FA/73061 and NSE/FA/44514, and
+  the NSE press release of 24 Mar 2023. They were downloaded earlier in Phase 2.
+- **Not reachable:** the official tariff pages of Zerodha, Groww and CDSL, SEBI's site,
+  and NSE/FA/64323.
+  - The session's fetch tool could not resolve those hosts, NSE returned HTTP 503 or 403,
+    and direct downloads were refused by the session's safety classifier.
+  - Those charges rest on search-result extracts of the official pages and on other
+    secondary sources. They are marked **secondary**, never verified.
+
+### 15.1 Source register
+
+The full register is `reference/costs/source_register.csv`. For every charge it records:
+the rate, side, calculation base, segment, effective dates, primary source, supporting
+evidence, verification status, remaining uncertainty and effect on results.
+
+| Charge | Rate (delivery) | Side | Status |
+|---|---|---|---|
+| Brokerage, `zerodha_retail` | ₹0 | both | secondary (official page via search extracts only) |
+| STT | 0.1% (day total per scrip and side, rounded to the rupee) | both | secondary |
+| NSE transaction charge | ₹3.45/lakh → ₹3.25/lakh (1 Apr 2023) → ₹297/crore (1 Oct 2024) → ₹306.99/crore (1 Mar 2026) | both | **verified** rates. The 1 Oct 2024 start date is secondary |
+| NSE IPFT | ₹0.01 → ₹10 (1 Apr 2023) → ₹0.01 per crore (1 Mar 2026) | both | **verified** |
+| SEBI turnover fee | ₹10/crore | both | secondary |
+| Stamp duty | 0.015% | buy | secondary |
+| GST | 18% on brokerage + NSE charge + IPFT + SEBI fee + DP | both | secondary |
+| DP charge, `zerodha_retail` | ₹13.50 + GST to 30 Sep 2024; ₹13.00 + GST from 1 Oct 2024 | sell | secondary |
+| AMC, pledge and other account- or event-level charges | not modelled | n/a | excluded (not per trade) |
+| Capital-gains tax, dividend TDS | not modelled | n/a | excluded (investor-specific) |
+
+No "other" per-trade statutory charge applies to NSE delivery trades beyond these.
+**[fact, source register]**
+
+### 15.2 Historical rate schedule
+
+Every rate is looked up for the fill's trade date. A date the tables don't cover raises
+`RateNotFoundError`, and overlapping or duplicate periods are rejected when the tables are
+loaded (both are tested).
+
+These rate changes fall inside the six accepted ranges:
+
+| Date | Change | Ranges | Evidence |
+|---|---|---|---|
+| 2023-04-01 | NSE charge ₹3.45 → ₹3.25/lakh; IPFT ₹0.01 → ₹10/crore | 1 | NSE/FA/56129 and press release (verified) |
+| 2024-10-01 | NSE charge → ₹297/crore (uniform) | 2 | rate in NSE/FA/73061 (verified); start date from news and Zerodha bulletin 391488 (secondary) |
+| 2024-10-01 | `zerodha_retail` DP ₹13.50 → ₹13.00 | 2 | secondary; see 15.5 |
+| 2026-03-01 | NSE charge → ₹306.99/crore; IPFT → ₹0.01/crore (total unchanged at ₹307) | 6 | NSE/FA/73061 (verified) |
+
+STT, stamp duty, the SEBI fee and GST did not change for delivery trades between
+2023-01-02 and 2026-12-03, according to the secondary sources.
+
+Before October 2024 the exchange charge was slab-based for each member. The model charges
+the top slab, which overstates the charge for large brokers by at most ₹0.25 per lakh.
+
+### 15.3 Cost formulas
+
+Notation: V is a fill's traded value (quantity × fill price), and V_day is the scrip's
+total value for the side so far that day, including this fill. Each line is rounded
+half-up in exact decimal arithmetic.
+
+- Brokerage = min(max(V × rate, minimum), cap), per executed order (one order is one fill).
+- STT = round₁(V_day × 0.1%) − round₁(earlier V_day × 0.1%), so each day's total is
+  rounded to the rupee once.
+- NSE charge = round₀.₀₁(V × NSE rate); IPFT = round₀.₀₁(V × IPFT rate).
+- SEBI fee = round₀.₀₁(V × ₹10/crore).
+- Stamp duty = round₀.₀₁(V × 0.015%), buys only.
+- DP = profile amount, once per scrip per sell day (15.5).
+- GST = round₀.₀₁(18% × (brokerage + NSE charge + IPFT + SEBI fee + DP)). STT and stamp
+  duty are never in the GST base.
+- Cash movement: buy −(V + total); sell +(V − total). Slippage is in the fill price and is
+  reported separately, never added as a charge.
+
+**Defects found and corrected** (commit 9ca8bb9):
+1. **STT rounding.** STT was rounded to the paisa on each fill. It is now billed per scrip,
+   side and day and rounded to the rupee. Effect: at most ₹0.50 per fill.
+2. **Binary-float rounding.** Products were rounded from binary floats, so a charge exactly
+   on a half paisa could round down; the independent reference found GST 3.01 for 3.02.
+   Arithmetic is now Decimal. Effect: at most ₹0.01 per charge.
+3. **DP charge.** ₹13.50 was charged after September 2024; it is now ₹13.00.
+4. **Empty optional fields.** An empty broker-profile cap arrived as NaN. The old code was
+   correct only by accident (`min(x, nan)` returns x). It is now normalised to "none".
+
+### 15.4 Broker-specific profiles
+
+Profiles are separate dated rows in `reference/costs/broker_profiles.csv`, independent of
+the statutory and exchange rates:
+- **`zerodha_retail`:** used for every reported result.
+- **`groww_retail`:** ₹20 or 0.1% per order, ₹5 minimum, DP ₹20 + GST waived below ₹100.
+  It is observed only as current, so it is effective only from 2026-12-01. An earlier
+  backtest with it raises `RateNotFoundError` rather than applying today's tariff to past
+  dates (tested).
+- **`flat20`:** an assumption, used only for sensitivity.
+
+No profile is marked verified, because no official tariff page could be read.
+
+### 15.5 DP charge methodology
+
+Billing unit, as the brokers describe it (secondary): once per scrip per day on which
+shares are debited from the demat account, irrespective of quantity. Never on buys.
+
+In the engine:
+- **One charge per scrip per sell day.** Each session tracks which scrips have been
+  charged, so a partial sale and a later exit on the same day pay one DP charge (tested on
+  synthetic data and in the worked examples).
+- **Waivers.** A profile can waive DP below a day's sale value (Groww: ₹100).
+- **When Zerodha's charge fell.** CDSL cut its fee by ₹0.50 from 1 Jun 2024. Zerodha's
+  1 Oct 2024 bulletin describes the fee as ₹13 (₹5 + ₹8) before October. So ₹13 applied
+  from some date between June and October 2024. The model keeps ₹13.50 until 30 Sep 2024:
+  at most ₹0.59 per sell day overstated in that window.
+- **Not modelled (each errs towards overstating costs):**
+  - the ₹0.25 discount for a female first holder;
+  - that no DP is charged when shares bought the previous session are sold before
+    reaching the demat account (BTST). The model charges it.
+
+### 15.6 Accounting conventions
+
+- **Holdings.** Positions are held in total-adjusted units, where units = shares ×
+  raw/adjusted price on the fill session. Shares at any session = units × adjusted/raw.
+  Quantities and charges use raw prices.
+- **Whole shares.** Buys are whole shares. Partial sales are now whole shares too; under one
+  share is rejected (`below_one_share`). A full exit sells every share, including
+  fractions added by reinvested dividends (15.8).
+  - *Defect corrected:* the equal-weight rebalance trims sold fractions of a share (32
+    trims in the baseline equal-weight 100% net runs across ranges 1, 2, 3 and 6, down to
+    0.177 share).
+- **Cost basis and P&L.**
+  - The cost basis is the rupees paid, including buy fees and slippage. Average purchase
+    price = basis / shares.
+  - A partial sale realises its pro-rata share of the basis. Realised P&L = net proceeds −
+    basis of the shares sold.
+  - Unrealised P&L = market value − remaining basis.
+- **Invariants, checked at every session.** They are computed independently of the running
+  totals by replaying every fill, and any failure raises `AccountingError`:
+  - cash = initial capital − Σ(buy value + fees) + Σ(sale value − fees);
+  - cash is never negative;
+  - each security's units equal the sum of its fills, holdings are positive, and nothing
+    is held without a fill;
+  - traded value = quantity × fill price on every fill;
+  - equity − initial capital = realised + unrealised P&L.
+
+  Tests show the invariants catch a sale that credits too much cash, buy fees charged
+  twice, and units appearing without a fill. They hold for every strategy on all six real
+  ranges.
+- **Audit ledger.** Every fill records:
+  - the requested size (buy: target ₹; sell: fraction);
+  - filled quantity, reference and fill price, traded value, slippage, and each charge;
+  - cash after the fill, shares held after it, and realised P&L.
+
+  Rejections record their reason. The equity curve records cash, invested value, realised
+  and unrealised P&L at every session.
+
+### 15.7 Corporate-action accounting
+
+Splits, bonuses and dividends reach the engine only through the gateway's total-adjusted
+prices. A share-count change is therefore exact whenever the adjustment factor is exact.
+
+**Synthetic tests (`tests/test_accounting.py`):**
+- buy before a split and sell after it;
+- buy before a 4:1 bonus and sell after it;
+- buy after an action;
+- partial sale before a later split;
+- split and bonus on the same date (×4);
+- dividend held through the ex-date;
+- sale on the ex-date;
+- sale before the ex-date, and buy on the ex-date.
+
+**Real-data test (genuine NSE data, range 3).**
+- Positions held through HDFCBANK's 1:1 bonus (ex 2025-08-26) and BAJFINANCE's split plus
+  4:1 bonus on the same ex-date (2025-06-16) sell exactly 2× and 10× the shares bought,
+  plus under 6% from reinvested dividends.
+- Across all 2,199 security-runs of the Phase 2 development run, shares sold never fell
+  below shares bought (section 7).
+
+### 15.8 Dividend treatment
+
+The exact convention is the **total-return research approximation**. It is not an
+investor's actual cash flow:
+- **No cash dividend is credited.** The dividend's value is in the adjusted price series.
+  On the ex-date a holder's units are unchanged, while each unit is worth the
+  dividend-adjusted price.
+- **Effectively reinvested.** The dividend is reinvested in the same stock at the ex-date
+  price, with no cost or tax, and shows up as extra fractional shares sold at exit (5.263
+  extra shares for a ₹5 dividend on 100 shares at ₹95).
+- **Entitlement.** A holder at the close before the ex-date is entitled: under T+1 the
+  record date is the ex-date, so selling on the ex-date keeps the dividend. A buyer on the
+  ex-date is not entitled. Both are tested.
+- **No double count.** Cash changes only through fills, and the invariant replays every
+  fill. The test of a position held through a dividend ends with exactly ₹1,00,000
+  (₹9,500 + ₹500), not ₹1,00,500.
+- **Not modelled:**
+  - **TDS on dividends.** For resident individuals this was 10% above ₹5,000 a year per company, a
+    threshold reported raised to ₹10,000 from April 2025 **[assumption, not verified
+    here]**.
+  - **Payment-date timing.** Real dividends arrive as cash some weeks after the record
+    date, so before tax this convention slightly overstates compounding.
+  - **Charges on the dividend shares.** Charges are billed on the fractional dividend
+    shares at exit, which slightly overstates costs.
+
+### 15.9 Settlement limitations
+
+What the sources say (secondary):
+- NIFTY 50 stocks moved from T+2 to T+1 settlement on **27 Jan 2023**, so the first 18
+  sessions of range 1 (to 2023-01-25) were T+2.
+- Zerodha made 80% of delivery sale proceeds usable the same day before 7 Oct 2024, and
+  100% from then.
+- Proceeds from selling shares bought the previous session (BTST) are not usable until
+  settlement (from 19 Jun 2023).
+
+What the engine assumes: sale proceeds are usable at once. Settlement dates, unsettled
+funds and the settlement calendar are **not modelled**, because the rules could not be read
+in primary documents. Instead every run now reports
+`sessions_using_same_day_sale_proceeds`.
+
+**[measured]** On the corrected diagnostic run:
+- Over all strategies, variants and ranges, buys exceeded the cash held before that day's
+  sales on **7 sessions**, all in the rule-based swing.
+- In all 7, the cash needed (₹1,118–₹4,662) was within the usable non-BTST proceeds
+  (≥ ₹23,915), even under the 80% rule.
+- The same-day-settlement assumption therefore changes **no** reported trade.
+
+Same-day round trips: a stop hit on the entry session, or a buy on the last session closed
+at the range end. These are intraday trades in reality (0.025% STT on the sell only,
+0.003% stamp duty), but they are billed at delivery rates.
+- There were at most 14 per range.
+- The overstatement is at most ₹200, or 0.2% of capital, in any range. **[measured upper
+  bound]**
+
+### 15.10 Tax limitations
+
+Included: the transaction taxes on each trade (STT, stamp duty, GST on fees).
+
+Excluded:
+- short- and long-term capital-gains tax;
+- tax and TDS on dividends;
+- every other investor-specific obligation. These depend on the investor's status,
+  holding periods and other income, which are not assumed.
+
+**All reported returns are pre-tax returns after the modelled trading costs, not final
+investor returns.**
+
+### 15.11 Independent calculations
+
+`tests/cost_reference.py` is a separate implementation. It uses its own Decimal
+arithmetic and rates typed in from the sources; it reads no rate table and calls no
+package function. `tests/test_costs_reference.py` checks the package model against it on
+the required examples and 1,000 randomised cases (values, dates, sides, brokers, same-day
+fills).
+
+The table below is produced by the reference calculator. Rows are on 2025-06-02 with
+`zerodha_retail` unless stated; net cash is the change in cash.
+
+| # | Transaction | Turnover ₹ | Brokerage | STT | NSE txn | IPFT | SEBI | Stamp | DP | GST | Total ₹ | Net cash ₹ |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | ₹5,000 buy | 5,000 | 0.00 | 5.00 | 0.15 | 0.01 | 0.01 | 0.75 | 0.00 | 0.03 | 5.95 | -5,005.95 |
+| 2 | ₹10,000 buy | 10,000 | 0.00 | 10.00 | 0.30 | 0.01 | 0.01 | 1.50 | 0.00 | 0.06 | 11.88 | -10,011.88 |
+| 3 | ₹10,000 sell | 10,000 | 0.00 | 10.00 | 0.30 | 0.01 | 0.01 | 0.00 | 13.00 | 2.40 | 25.72 | +9,974.28 |
+| 4a | ₹50,000 buy | 50,000 | 0.00 | 50.00 | 1.49 | 0.05 | 0.05 | 7.50 | 0.00 | 0.29 | 59.38 | -50,059.38 |
+| 4b | ₹50,000 sell | 50,000 | 0.00 | 50.00 | 1.49 | 0.05 | 0.05 | 0.00 | 13.00 | 2.63 | 67.22 | +49,932.78 |
+| 5a | ₹12,600 buy, 1st fill of the day | 12,600 | 0.00 | 13.00 | 0.37 | 0.01 | 0.01 | 1.89 | 0.00 | 0.07 | 15.35 | -12,615.35 |
+| 5b | ₹12,600 buy, 2nd fill same scrip/day | 12,600 | 0.00 | 12.00 | 0.37 | 0.01 | 0.01 | 1.89 | 0.00 | 0.07 | 14.35 | -12,614.35 |
+| 6a | ₹6,000 sell, 1st fill of the day | 6,000 | 0.00 | 6.00 | 0.18 | 0.01 | 0.01 | 0.00 | 13.00 | 2.38 | 21.58 | +5,978.42 |
+| 6b | ₹4,000 sell, 2nd fill same scrip/day | 4,000 | 0.00 | 4.00 | 0.12 | 0.00 | 0.00 | 0.00 | 0.00 | 0.02 | 4.14 | +3,995.86 |
+| 7 | ₹1,00,000 buy on 30 Sep 2024 | 100,000 | 0.00 | 100.00 | 3.25 | 0.10 | 0.10 | 15.00 | 0.00 | 0.62 | 119.07 | -100,119.07 |
+| 8 | ₹1,00,000 buy on 1 Oct 2024 | 100,000 | 0.00 | 100.00 | 2.97 | 0.10 | 0.10 | 15.00 | 0.00 | 0.57 | 118.74 | -100,118.74 |
+| 9 | ₹2,000 buy, groww_retail (min ₹5) | 2,000 | 5.00 | 2.00 | 0.06 | 0.00 | 0.00 | 0.30 | 0.00 | 0.91 | 8.27 | -2,008.27 |
+| 10a | ₹10,000 sell on 30 Sep 2024 (DP ₹13.50) | 10,000 | 0.00 | 10.00 | 0.33 | 0.01 | 0.01 | 0.00 | 13.50 | 2.49 | 26.34 | +9,973.66 |
+| 10b | ₹80 sell, groww_retail (DP waived) | 80 | 5.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.90 | 5.90 | +74.10 |
+
+Row 5 shows the day-total STT rounding: 13 + 12 = 25 = round(25.20), where rounding each
+fill separately would give 26. Row 6 shows one DP charge per scrip per day. Rows 7 and 8
+straddle the 1 Oct 2024 change, and rows 10a and 3 the DP change.
+
+### 15.12 Regression tests added
+
+**`tests/test_costs_reference.py`:** the worked examples above and the randomised sweep.
+
+**`tests/test_costs.py`:**
+- exact duplicate rows rejected in both tables, and overlapping broker periods rejected;
+- every charge in the tables has a source-register entry;
+- the observed-only Groww profile raises before its date.
+
+**`tests/test_accounting.py`:**
+- the ledger reconciles cash, holdings and realised P&L with costs;
+- partial sales are whole shares, and under one share is rejected;
+- unrealised and realised P&L and the average cost over two buys;
+- insufficient cash and non-held sells are refused, and cash is never negative;
+- same-day sells: DP once and STT rounded on the day total;
+- three tampering engines are caught by the invariants;
+- the eight corporate-action and dividend cases;
+- the same-day-proceeds measure.
+
+**`tests/test_real_phase2.py` (genuine data):**
+- the real bonus and same-day split-plus-bonus;
+- the invariants for every strategy on all six ranges.
+
+**`tests/test_backtest_engine.py`:** the earlier test of a sale before a later split
+(commit 3e587cf).
+
+### 15.13 Original versus corrected performance
+
+The original Phase 2 figures in sections 8–14 are unchanged. The table below is a
+**diagnostic re-run** with the corrected cost and accounting code. It covers ranges 1–5 and
+the already-observed range 6.
+- It is **not** an independent validation result.
+- Nothing was re-tuned, and the XGBoost models are identical to the original run: same
+  parameters, predictions and prediction metrics in every range (checked in the manifests).
+- The data fingerprints are identical.
+
+| Range | Strategy | Original net (3e587cf) | Corrected net (diagnostic) | Difference (pp) | Fees original ₹ | Fees corrected ₹ | Trades original → corrected |
+|---|---|---|---|---|---|---|---|
+| 1 | NIFTY 50 price index | +18.62% | +18.62% | +0.00 | 0 | 0 | 0 → 0 |
+| 1 | Equal weight (100% target) | +16.78% | +17.24% | +0.46 | 862 | 852 | 45 → 44 |
+| 1 | Equal weight (60% cap) | +8.87% | +9.05% | +0.18 | 663 | 612 | 37 → 34 |
+| 1 | Rule-based swing | +0.54% | +0.91% | +0.37 | 8,296 | 8,287 | 299 → 299 |
+| 2 | NIFTY 50 price index | +10.68% | +10.68% | +0.00 | 0 | 0 | 0 → 0 |
+| 2 | Equal weight (100% target) | +6.68% | +6.98% | +0.31 | 771 | 724 | 40 → 38 |
+| 2 | Equal weight (60% cap) | +2.14% | +2.01% | -0.13 | 503 | 423 | 28 → 24 |
+| 2 | Rule-based swing | -13.86% | -14.00% | -0.13 | 7,576 | 7,549 | 272 → 272 |
+| 2 | XGBoost | -10.48% | -10.43% | +0.05 | 10,054 | 10,009 | 322 → 322 |
+| 3 | NIFTY 50 price index | +6.53% | +6.53% | +0.00 | 0 | 0 | 0 → 0 |
+| 3 | Equal weight (100% target) | +5.73% | +5.72% | -0.00 | 839 | 797 | 43 → 42 |
+| 3 | Equal weight (60% cap) | +3.01% | +3.09% | +0.08 | 577 | 537 | 32 → 31 |
+| 3 | Rule-based swing | -8.21% | -7.80% | +0.41 | 5,843 | 5,776 | 206 → 207 |
+| 3 | XGBoost | -11.93% | -10.55% | +1.37 | 9,486 | 9,214 | 317 → 311 |
+| 4 | NIFTY 50 price index | +2.89% | +2.89% | +0.00 | 0 | 0 | 0 → 0 |
+| 4 | Equal weight (100% target) | +0.77% | +0.79% | +0.02 | 642 | 626 | 33 → 33 |
+| 4 | Equal weight (60% cap) | +0.02% | +0.04% | +0.02 | 419 | 404 | 23 → 23 |
+| 4 | Rule-based swing | -0.31% | -0.31% | +0.00 | 182 | 179 | 5 → 5 |
+| 4 | XGBoost | +0.71% | +0.71% | +0.01 | 318 | 313 | 9 → 9 |
+| 5 | NIFTY 50 price index | +0.05% | +0.05% | +0.00 | 0 | 0 | 0 → 0 |
+| 5 | Equal weight (100% target) | -0.94% | -0.92% | +0.01 | 625 | 613 | 32 → 32 |
+| 5 | Equal weight (60% cap) | -0.76% | -0.75% | +0.01 | 362 | 351 | 20 → 20 |
+| 5 | Rule-based swing | +0.00% | +0.00% | +0.00 | 0 | 0 | 0 → 0 |
+| 5 | XGBoost | +0.00% | +0.00% | +0.00 | 0 | 0 | 0 → 0 |
+| **6 (observed holdout)** | NIFTY 50 price index | -1.95% | -1.95% | +0.00 | 0 | 0 | 0 → 0 |
+| **6 (observed holdout)** | Equal weight (100% target) | +0.56% | +0.57% | +0.01 | 871 | 798 | 45 → 42 |
+| **6 (observed holdout)** | Equal weight (60% cap) | +0.26% | +0.28% | +0.02 | 631 | 527 | 35 → 30 |
+| **6 (observed holdout)** | Rule-based swing | -1.70% | -2.42% | -0.72 | 6,555 | 6,398 | 232 → 232 |
+| **6 (observed holdout)** | XGBoost | -22.15% | -19.72% | +2.43 | 10,105 | 10,023 | 347 → 351 |
+
+**Why some differences exceed the cost changes.**
+- Fees changed by tens to a few hundred rupees per range, yet the active strategies' net
+  returns moved by up to ±2.4 points. This is **path dependence**. A few rupees more cash
+  lets through a whole-share buy that was previously rejected, and every later decision
+  differs.
+- Range 6 example: the XGBoost paths first diverge at fill 223 of 694, where ₹38 more cash
+  admits a 1-share buy. 614 fills are common to both runs. Gross runs, which have no costs,
+  are identical for XGBoost and the swing strategy.
+- The equal-weight differences also include the whole-share trims.
+- **Interpretation:** results for these active strategies carry a path-sensitivity band of
+  roughly ±2.5 points. Differences of that size between strategies are not meaningful.
+
+**Conclusions.** The Phase 2 conclusions are unchanged. On the observed holdout XGBoost
+returns −19.72% (corrected) against −22.15% (original), still 17.8 points below the
+price index, about 20 points below both equal-weight benchmarks and 19.7 points below
+cash. The rule-based swing has no edge after costs.
+
+### 15.14 Remaining uncertainties
+
+1. **No official broker or depository tariff page could be read.** Brokerage, DP charges,
+   STT, stamp duty, the SEBI fee and GST rest on secondary sources (15.1). A non-zero
+   delivery brokerage would lower every active strategy's net return. The remaining items
+   move results by paise.
+2. **NSE/FA/64323 not read.** The 1 Oct 2024 start of the uniform NSE charge is
+   corroborated only by secondary reports.
+3. **Settlement not modelled.** It is measured as having no effect on reported trades.
+4. **Dividends.** The total-return convention reinvests dividends with no TDS or
+   payment-date delay (15.8).
+5. **Conservative overstatements:** the top-slab exchange charge before October 2024; DP at
+   ₹13.50 for June–September 2024; DP on BTST sales; delivery rates on same-day round trips.
+   Each is bounded above.
+6. **Taxes and AMC excluded:** all results are pre-tax.
+7. **Path sensitivity:** active-strategy returns vary by about ±2.5 points from tiny cash
+   differences (15.13).
+
+### 15.15 Final verification verdict
+
+**CONDITIONAL PASS: the core accounting is sound, with explicitly identified limitations.**
+
+What was established:
+- **Accounting.** Cash, holdings, cost basis, realised and unrealised P&L and equity now
+  reconcile at every session of every run, against an independent replay of the fills.
+- **Share counts.** Splits, bonuses and same-date actions conserve shares on synthetic and
+  real NSE events.
+- **Dividends.** They are counted once.
+- **Cost formulas.** They agree with an independent implementation to the paisa.
+
+The audit found and corrected four cost defects and one accounting defect (fractional trims)
+and added the invariants. None of these changes any Phase 2 conclusion.
+
+Why the pass is conditional:
+- The broker charges and the statutory rates other than NSE's could not be verified against
+  primary documents.
+- Settlement and taxes are not modelled. Settlement is measured as not affecting the
+  results.
+
+None of these prevents reliable *relative* evaluation of strategies at the stated
+precision (about ±2.5 points), because the uncertain charges apply equally to every
+strategy and are small next to the measured gaps. They do prevent treating any figure as an
+investor's after-tax return.

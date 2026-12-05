@@ -106,3 +106,15 @@ acceptance criteria are met; see
 
 Under the rule above, the XGBoost model is **not** adopted: it failed every benchmark after
 costs on the untouched holdout. Phase 3 does not start until the user approves Phase 2.
+
+**Phase 2.1 status (2026-12-05).** An audit of the cost model and accounting returned a
+**CONDITIONAL PASS**:
+- Accounting reconciles at every session.
+- Corporate actions and dividends are verified on synthetic and real events.
+- The cost formulas are checked against an independent implementation.
+- Broker and most statutory rates are secondary-sourced; settlement and taxes are not
+  modelled.
+
+The original Phase 2 results are preserved; corrected figures are a labelled diagnostic re-run
+([PHASE2_REPORT.md, section 15](PHASE2_REPORT.md#15-phase-21-cost-model-and-accounting-verification)).
+The nine phases above are unchanged, and Phase 3 is not authorised.
