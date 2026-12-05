@@ -1,0 +1,3 @@
+profile,product,brokerage_rate,brokerage_cap,brokerage_min,dp_per_scrip_sell,effective_from,effective_to,verification,source,note
+zerodha_retail,delivery,0,,0,13.5,2015-01-01,,unverified,"Zerodha charges page (zerodha.com/charges), seen only through search results in this session: Rs 0 delivery brokerage for resident individuals; DP Rs 13.5 + GST per scrip per sell day (current page: Rs 13 + GST = Rs 15.34)","Rs 13.5 used throughout (the higher figure). Dates of DP changes not established"
+flat20,delivery,0.001,20,0,13.5,2015-01-01,,assumption,"Not a specific broker's schedule: a conservative sensitivity profile (0.1% capped at Rs 20 per order, as several discount brokers charge for delivery)","Used only for cost sensitivity"
