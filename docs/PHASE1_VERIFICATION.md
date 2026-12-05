@@ -64,7 +64,7 @@ Whether these are acceptable is a decision for you; see
 | Quality report 2024 | **FAIL** (BESTAGRO, excluded) | 9 |
 | Quality report 2025 | **PASS** (0 errors) | 9 |
 | Quality report 2026 | **FAIL** (GRAUWEIL, LANCER, excluded) | 9 |
-| Tests from a clean clone, and CI | see section 10 | 10 |
+| Tests from a clean clone, and CI | **PASS** (192 tests, 88% coverage; CI green) | 10 |
 
 ## Data used
 
@@ -662,8 +662,8 @@ of an action, so the move cannot be shown to be one (section 6d).
 | Check | Status | Evidence |
 |---|---|---|
 | Full suite, working tree | **PASS** | `pytest --cov=aura`: 192 passed, 88% line coverage |
-| Full suite, fresh clone | CLEAN_CLONE_STATUS | CLEAN_CLONE_TEXT |
-| GitHub Actions | CI_STATUS | CI_TEXT |
+| Full suite, fresh clone | **PASS** | Fresh clone of `claude/funny-tesla-tho6av` at `eacd758`, `pip install -e ".[dev]"` in a new virtual environment, `pytest --cov=aura` against a new empty PostgreSQL database: 192 passed, 88% line coverage |
+| GitHub Actions | **PASS** | The `tests` workflow succeeded for `eacd758` (run 47480924383) |
 | Export import into a clean database | **PASS** | See "Clean rebuild" below |
 | Raw prices unchanged | **PASS** | md5 `b0dec29e19a088a8241458dea2a4e47d` over all 2,271,647 rows of `daily_prices`, before and after 48 adjusted-price calls (24 symbols, both modes). Also tested on every run by `test_export_import_leaves_raw_prices_unchanged` |
 | Lint (`ruff check`) | **PASS** (no new findings) | Every new file is clean; the changed files have fewer findings than before. The older findings in untouched files remain; CI does not run ruff |
