@@ -58,6 +58,11 @@ class Fill:
     reason: str
     units: float                         # change in adjusted units held
     note: str = ""
+    # Audit ledger (Phase 2.1): what was asked, and the state right after this fill.
+    requested: str = ""                  # buy: target value in rupees; sell: fraction of the position
+    cash_after: float = float("nan")
+    shares_after: float = float("nan")   # shares of this security held after the fill
+    realised_pnl: float = float("nan")   # sells: net proceeds minus the cost basis of the shares sold
 
 
 @dataclass

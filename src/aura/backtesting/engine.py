@@ -15,6 +15,12 @@ data source) and a strategy, and steps through the range's sessions. On each ses
 
 On the last session every position is sold at the close, with costs and slippage, so each
 range ends in cash. Ranges are never joined: each run starts from the initial capital.
+
+Accounting invariants (Phase 2.1) are checked at the end of every session, from the
+fill records independently of the running totals; any failure raises ``AccountingError``
+immediately (``_check``). Share quantities traded are whole shares, except that a full exit
+also sells the fractional shares that reinvested dividends added (total-return convention,
+PHASE2_REPORT.md section 15).
 """
 from __future__ import annotations
 
@@ -36,6 +42,14 @@ from aura.backtesting.portfolio import (
 )
 from aura.backtesting.results import BacktestResult
 from aura.costs.india_equity import CostModel
+
+
+class AccountingError(AssertionError):
+    """Cash, holdings or equity failed to reconcile: the run must not be used."""
+
+
+TOL = 1e-6  # rupees / units
+
 
 PANEL_FIELDS = ("adj_open", "adj_high", "adj_low", "adj_close", "open", "high", "low", "close", "adj_volume",
                 "turnover")
@@ -135,16 +149,23 @@ class Engine:
         last_i = len(mkt.sessions) - 1
         prev_equity = c.initial_capital
         strategy.reset()
+        self._realised = 0.0
+        same_day_proceeds_sessions = 0
 
         for i, t in enumerate(mkt.sessions):
-            sold_today: set = set()
+            # Per-day billing state: value traded per (security, side), and DP charges billed.
+            sold_today = {"value": {}, "dp": set()}
             # 1. Fill the previous close's orders at this open: sells, then buys.
             pending, book.pending = book.pending, []
+            cash_open = pf.cash
             for o in sorted(pending, key=lambda o: (o.side != "sell", o.id)):
                 if o.side == "sell":
                     self._sell(mkt, pf, o, i, "open", sold_today, fills, rejections, trades)
                 else:
-                    self._buy(mkt, pf, o, i, prev_equity, fills, rejections)
+                    self._buy(mkt, pf, o, i, prev_equity, fills, rejections, sold_today)
+            # Did the buys spend this session's sale proceeds? (T+1 settlement is not modelled.)
+            if pf.cash < cash_open - TOL:
+                same_day_proceeds_sessions += 1
             # 2. Stops, on this session's bar.
             for sid in sorted(pf.positions):
                 pos = pf.positions[sid]
@@ -167,8 +188,10 @@ class Engine:
                                  reason="range_end")
                     self._sell(mkt, pf, o, i, "close", sold_today, fills, rejections, trades)
             equity = pf.equity()
+            self._check(pf, fills, c.initial_capital, t)
             curve.append({"trade_date": t, "cash": pf.cash, "invested": pf.invested(), "equity": equity,
-                          "positions": len(pf.positions)})
+                          "positions": len(pf.positions), "realised_pnl": self._realised,
+                          "unrealised_pnl": pf.unrealised_pnl()})
             prev_equity = equity
             if i == last_i:
                 break
@@ -194,11 +217,55 @@ class Engine:
                     continue
                 seen.add(key)
                 book.pending.append(o)
-        return BacktestResult.build(strategy.name, data, mkt.sessions, curve, fills, rejections, trades,
-                                    c, self.costs, self.execution)
+        res = BacktestResult.build(strategy.name, data, mkt.sessions, curve, fills, rejections, trades,
+                                   c, self.costs, self.execution)
+        res.metrics["sessions_using_same_day_sale_proceeds"] = same_day_proceeds_sessions
+        return res
 
     # ----------------------------------------------------------------------------------------
-    def _buy(self, mkt, pf, o: Order, i, prev_equity, fills, rejections) -> None:
+    @staticmethod
+    def _check(pf, fills, initial, t) -> None:
+        """Reconcile the portfolio against the fill records (independent of running totals)."""
+        def fail(msg):
+            raise AccountingError(f"{t}: {msg}")
+
+        cash = initial
+        units: dict = {}
+        for f in fills:
+            fee = f.costs.total
+            if f.side == "buy":
+                cash -= f.traded_value + fee
+            else:
+                cash += f.traded_value - fee
+            if abs(f.traded_value - f.quantity * f.fill_price) > TOL * max(1.0, f.traded_value):
+                fail(f"fill {f.order_id}: traded value != quantity x price")
+            if f.quantity <= 0 or (f.side == "buy") != (f.units > 0):
+                fail(f"fill {f.order_id}: quantity/units sign")
+            units[f.security_id] = units.get(f.security_id, 0.0) + f.units
+        if abs(cash - pf.cash) > TOL * max(1.0, abs(cash)):
+            fail(f"cash {pf.cash:.6f} != initial - buys - fees + sales = {cash:.6f}")
+        if pf.cash < -TOL:
+            fail(f"negative cash {pf.cash:.6f}")
+        for sid, u in units.items():
+            held = pf.positions[sid].units if sid in pf.positions else 0.0
+            if abs(u - held) > TOL * max(1.0, abs(u)):
+                fail(f"security {sid}: units from fills {u} != held {held}")
+        for sid, pos in pf.positions.items():
+            if pos.units <= 0:
+                fail(f"security {sid}: non-positive holding {pos.units}")
+            if sid not in units:
+                fail(f"security {sid}: held without a fill")
+        # equity - initial = realised + unrealised (both net of all costs)
+        gap = (pf.equity() - initial) - (Engine._realised_total(fills) + pf.unrealised_pnl())
+        if abs(gap) > TOL * max(1.0, initial):
+            fail(f"equity does not reconcile with realised + unrealised P&L (gap {gap:.6f})")
+
+    @staticmethod
+    def _realised_total(fills) -> float:
+        return sum(f.realised_pnl for f in fills if f.side == "sell")
+
+    # ----------------------------------------------------------------------------------------
+    def _buy(self, mkt, pf, o: Order, i, prev_equity, fills, rejections, day) -> None:
         t = mkt.sessions[i]
 
         def reject(reason, detail=""):
@@ -223,11 +290,12 @@ class Engine:
             return reject(R.EXPOSURE_LIMIT)
         value = min(o.target_value, room_position, room_invested)
         price = self.execution.buy_price(bar["open"])
+        prior = day["value"].get((o.security_id, "buy"), 0.0)
         qty = math.floor(value / price)
-        cost = self.costs.cost("buy", qty * price, t)
+        cost = self.costs.cost("buy", qty * price, t, prior_value_today=prior)
         while qty > 0 and qty * price + cost.total > pf.cash:
             qty = min(qty - 1, math.floor((pf.cash - cost.total) / price))
-            cost = self.costs.cost("buy", max(qty, 0) * price, t)
+            cost = self.costs.cost("buy", max(qty, 0) * price, t, prior_value_today=prior)
         if qty <= 0:
             if math.floor(value / price) > 0:
                 return reject(R.INSUFFICIENT_CASH, f"cash {pf.cash:.2f}")
@@ -235,6 +303,7 @@ class Engine:
         traded = qty * price
         units = qty * bar["open"] / bar["adj_open"]
         slip = qty * (price - bar["open"])
+        day["value"][(o.security_id, "buy")] = prior + traded
         pf.cash -= traded + cost.total
         if held is None:
             held = Position(o.security_id, o.symbol, 0.0, 0.0, t, i, o.stop_adj, bar["adj_close"])
@@ -251,7 +320,8 @@ class Engine:
         ec["ref_basis"] += qty * bar["open"]
         note = f"reduced from {o.target_value:.2f} by limits" if value < o.target_value - 1e-9 else ""
         fills.append(Fill(o.id, t, o.security_id, o.symbol, "buy", qty, bar["open"], price, traded, slip, cost,
-                          o.reason, units, note))
+                          o.reason, units, note, requested=f"{o.target_value:.2f}", cash_after=pf.cash,
+                          shares_after=held.units * bar["adj_open"] / bar["open"]))
 
     def _sell(self, mkt, pf, o: Order, i, at, sold_today, fills, rejections, trades, note="") -> None:
         """Sell at ``at``: "open", "close", or a reference price on the adjusted scale (stop)."""
@@ -272,15 +342,31 @@ class Engine:
             ref_adj = bar["adj_close"]
         else:
             ref_adj = float(at)
-        frac = o.sell_fraction
-        units = pos.units * frac
-        qty = units / ratio                              # shares: a buy holds qty * ratio units
-                                                         # (fractional only through reinvested dividends)
+        held_shares = pos.units / ratio                  # a buy of q shares holds q * ratio units
+        if o.sell_fraction >= 1.0 - 1e-12:
+            # Full exit: every share, including fractions added by reinvested dividends.
+            frac, units, qty = 1.0, pos.units, held_shares
+        else:
+            # Partial sale: whole shares only (delivery trades are in whole shares).
+            qty = math.floor(held_shares * o.sell_fraction + 1e-9)
+            if qty < 1:
+                rejections.append(Rejection(o.id, t, o.security_id, o.symbol, "sell", R.BELOW_ONE_SHARE,
+                                            f"{o.sell_fraction:.4f} of {held_shares:.4f} shares is under one share"))
+                return
+            if qty >= held_shares - 1e-9:
+                frac, units, qty = 1.0, pos.units, held_shares
+            else:
+                units = qty * ratio
+                frac = units / pos.units
         ref = ref_adj * ratio
         price = self.execution.sell_price(ref)
         traded = qty * price
-        cost = self.costs.cost("sell", traded, t, first_sell_of_scrip_today=o.security_id not in sold_today)
-        sold_today.add(o.security_id)
+        prior = sold_today["value"].get((o.security_id, "sell"), 0.0)
+        cost = self.costs.cost("sell", traded, t, prior_value_today=prior,
+                               dp_charged_today=o.security_id in sold_today["dp"])
+        sold_today["value"][(o.security_id, "sell")] = prior + traded
+        if cost.dp_charges > 0:
+            sold_today["dp"].add(o.security_id)
         slip = qty * (ref - price)
         proceeds = traded - cost.total
         pf.cash += proceeds
@@ -290,8 +376,10 @@ class Engine:
             o.security_id, pos.symbol, pos.entry_date, t, i - pos.entry_session, frac, proceeds, basis,
             gross_pnl=qty * ref - ec["ref_basis"] * frac, costs=ec["fees"] * frac + cost.total,
             slippage=ec["slippage"] * frac + slip, exit_reason=o.reason))
+        self._realised += proceeds - basis
         fills.append(Fill(o.id, t, o.security_id, o.symbol, "sell", qty, ref, price, traded, slip, cost,
-                          o.reason, -units, note))
+                          o.reason, -units, note, requested=f"{o.sell_fraction:.6f}", cash_after=pf.cash,
+                          shares_after=held_shares - qty if frac < 1.0 else 0.0, realised_pnl=proceeds - basis))
         if frac >= 1.0 - 1e-12:
             del pf.positions[o.security_id]
             del pf.entry_costs[o.security_id]

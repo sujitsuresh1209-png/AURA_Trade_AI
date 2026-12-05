@@ -20,10 +20,11 @@ def test_buy_example_after_october_2024():
 
 def test_sell_example_has_no_stamp_duty_and_one_dp_charge():
     c = CostModel().cost("sell", 100_000, D)
-    # DP 13.5 on the first sell of the scrip today; GST 18% of (2.97 + 0.1 + 0.1 + 13.5) = 3.0006 -> 3.00.
-    assert (c.stt, c.stamp_duty, c.dp_charges, c.gst) == (100.0, 0.0, 13.5, 3.0)
-    assert c.total == 119.67
-    again = CostModel().cost("sell", 100_000, D, first_sell_of_scrip_today=False)
+    # DP Rs 13.00 from 1 Oct 2024 (Phase 2.1 correction; the Phase 2 baseline used 13.50 -> 119.67).
+    # GST 18% of (2.97 + 0.10 + 0.10 + 13.00) = 2.9106 -> 2.91. Total 100 + 3.17 + 13 + 2.91 = 119.08.
+    assert (c.stt, c.stamp_duty, c.dp_charges, c.gst) == (100.0, 0.0, 13.0, 2.91)
+    assert c.total == 119.08
+    again = CostModel().cost("sell", 100_000, D, dp_charged_today=True)
     assert again.dp_charges == 0.0 and again.gst == 0.57
 
 
@@ -57,7 +58,7 @@ def test_flat20_profile_caps_brokerage_and_gst_applies_to_it():
 
 def test_unverified_rates_are_reported_on_every_fill():
     c = CostModel().cost("sell", 50_000, D)
-    assert c.rate_status["stt"] == "secondary" and c.rate_status["dp_charges"] == "unverified"
+    assert c.rate_status["stt"] == "secondary" and c.rate_status["dp_charges"] == "secondary"
     assert "exchange_txn" not in c.rate_status  # read in the NSE circular
 
 
@@ -105,6 +106,43 @@ def test_committed_tables_cover_every_session_in_the_accepted_ranges():
             for comp in ("stt", "exchange_txn", "ipft", "sebi_fee", "gst"):
                 assert r.rate(comp, d, "delivery", side) is not None
         assert r.rate("stamp_duty", d, "delivery", "sell") is None
-        for p in b.profiles:
+        for p in ("zerodha_retail", "flat20"):   # the profiles the experiments use
             b.profile(p, d)
         d = date.fromordinal(d.toordinal() + 1)
+
+
+def test_a_profile_observed_only_recently_is_never_applied_to_earlier_dates():
+    # Groww's tariff was observed only as current (Dec 2026): no earlier date is covered.
+    with pytest.raises(RateNotFoundError, match="groww_retail"):
+        CostModel(broker="groww_retail").cost("buy", 10_000, date(2025, 6, 2))
+    assert CostModel(broker="groww_retail").cost("buy", 10_000, date(2026, 12, 3)).brokerage == 10.0
+
+
+def test_exact_duplicate_rows_are_rejected_in_both_tables(tmp_path):
+    p = tmp_path / "r.csv"
+    head = "component,product,side,rate,effective_from,effective_to,verification,source,note\n"
+    row = "stt,delivery,buy,0.001,2020-01-01,,verified,x,\n"
+    p.write_text(head + row + row)
+    with pytest.raises(ValueError, match="overlapping"):
+        RateSchedule(p)
+    b = tmp_path / "b.csv"
+    bhead = ("profile,product,brokerage_rate,brokerage_cap,brokerage_min,dp_per_scrip_sell,dp_waiver_below,"
+             "effective_from,effective_to,verification,source,note\n")
+    b.write_text(bhead + "x,delivery,0,,0,13,,2020-01-01,2024-12-31,assumption,s,\n"
+                         "x,delivery,0,,0,12,,2024-06-01,,assumption,s,\n")
+    with pytest.raises(ValueError, match="overlapping"):
+        BrokerSchedule(b)
+
+
+def test_every_charge_in_the_tables_has_a_source_register_entry():
+    import pandas as pd
+
+    from aura.costs.schedules import REFERENCE
+
+    reg = pd.read_csv(REFERENCE / "source_register.csv")["charge"].str.lower()
+    names = {"stt": "stt", "exchange_txn": "nse transaction charge", "ipft": "ipft", "sebi_fee": "sebi",
+             "stamp_duty": "stamp duty", "gst": "gst"}
+    for comp in set(RateSchedule().rows["component"]):
+        assert reg.str.contains(names[comp]).any(), comp
+    for prof in BrokerSchedule().profiles:
+        assert reg.str.contains(prof).any(), prof

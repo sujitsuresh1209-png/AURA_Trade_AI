@@ -50,6 +50,7 @@ class BrokerProfile:
     brokerage_cap: float | None
     brokerage_min: float
     dp_per_scrip_sell: float
+    dp_waiver_below: float | None      # no DP charge when the day's sale value of the scrip is below this
     effective_from: date
     effective_to: date | None
     verification: str
@@ -75,6 +76,16 @@ def _active(df: pd.DataFrame, d: date) -> pd.Series:
     return (df["effective_from"] <= d) & ends
 
 
+def _check_overlaps(df: pd.DataFrame, keys: list, path: Path) -> None:
+    """Two rows for the same key may not cover the same date (duplicates included)."""
+    for key, g in df.groupby(keys):
+        g = g.sort_values("effective_from")
+        ends, starts = list(g["effective_to"]), list(g["effective_from"])
+        for i in range(1, len(g)):
+            if ends[i - 1] is None or ends[i - 1] >= starts[i]:
+                raise ValueError(f"{path}: overlapping periods for {list(key) if isinstance(key, tuple) else key}")
+
+
 class RateSchedule:
     """Statutory and exchange rates by date. Loaded from CSV; validated for overlaps."""
 
@@ -88,16 +99,7 @@ class RateSchedule:
         if (df["rate"] < 0).any():
             raise ValueError(f"{self.path}: negative rate")
         self.rows = df
-        self._check_overlaps()
-
-    def _check_overlaps(self) -> None:
-        for _, g in self.rows.groupby(["component", "product", "side"]):
-            g = g.sort_values("effective_from")
-            ends = list(g["effective_to"])
-            starts = list(g["effective_from"])
-            for i in range(1, len(g)):
-                if ends[i - 1] is None or ends[i - 1] >= starts[i]:
-                    raise ValueError(f"{self.path}: overlapping periods for {g.iloc[0][['component', 'product', 'side']].tolist()}")
+        _check_overlaps(df, ["component", "product", "side"], self.path)
 
     def rate(self, component: str, d: date, product: str = "delivery", side: str = "buy") -> Rate | None:
         """The one rate in force on ``d``. Returns None if the component does not apply to
@@ -124,7 +126,11 @@ class BrokerSchedule:
         for c in ("brokerage_rate", "brokerage_min", "dp_per_scrip_sell"):
             df[c] = df[c].astype(float)
         df["brokerage_cap"] = [float(v) if v else None for v in df["brokerage_cap"]]
+        df["dp_waiver_below"] = [float(v) if v else None for v in df["dp_waiver_below"]]
+        if (df[["brokerage_rate", "brokerage_min", "dp_per_scrip_sell"]] < 0).any().any():
+            raise ValueError(f"{self.path}: negative broker charge")
         self.rows = df
+        _check_overlaps(df, ["profile", "product"], self.path)
 
     @property
     def profiles(self) -> list[str]:
@@ -137,6 +143,9 @@ class BrokerSchedule:
         if len(hit) != 1:
             raise RateNotFoundError(f"{len(hit)} rows for broker profile {name!r} ({product}) on {d}")
         r = hit.iloc[0]
-        return BrokerProfile(name, r["brokerage_rate"], r["brokerage_cap"], r["brokerage_min"],
-                             r["dp_per_scrip_sell"], r["effective_from"], r["effective_to"],
+        def opt(v):  # an empty CSV cell arrives as NaN through pandas: it means "none"
+            return None if v is None or pd.isna(v) else float(v)
+
+        return BrokerProfile(name, r["brokerage_rate"], opt(r["brokerage_cap"]), r["brokerage_min"],
+                             r["dp_per_scrip_sell"], opt(r["dp_waiver_below"]), r["effective_from"], r["effective_to"],
                              r["verification"], r["source"])
