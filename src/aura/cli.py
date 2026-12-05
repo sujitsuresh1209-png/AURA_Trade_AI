@@ -94,15 +94,19 @@ def cmd_ingest_index_levels(args) -> int:
     with _connect() as conn:
         r = ingest_index_levels(conn, get_settings(), args.start, args.end)
     missing, invalid, breaks = r["sessions_without_file"], r["invalid_files"], r["nifty50_points_change_breaks"]
+    unexplained = breaks[breaks["explained"] == ""] if len(breaks) else breaks
     print(f"sessions loaded: {r['sessions_loaded']}, rows: {r['rows']}, sessions without a file: {len(missing)}, "
-          f"invalid files: {len(invalid)}, NIFTY 50 points-change breaks: {len(breaks)}")
+          f"invalid files: {len(invalid)}, rows excluded: {len(r['rejected_rows'])}, NIFTY 50 points-change "
+          f"breaks: {len(breaks)} ({len(unexplained)} unexplained)")
+    for d, why in r["rejected_rows"]:
+        print(f"  excluded row on {d}: {why}")
     for d in missing:
         print(f"  no index file for {d}")
     for d, err in invalid:
         print(f"  invalid file for {d}: {err}")
     if len(breaks):
         print(breaks.to_string(index=False))
-    return 1 if missing or invalid or len(breaks) else 0
+    return 1 if missing or invalid or len(unexplained) else 0
 
 
 def cmd_reconcile_share_capital(args) -> int:

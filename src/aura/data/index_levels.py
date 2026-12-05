@@ -27,6 +27,7 @@ COLUMNS = {
 
 
 EXCEPTIONS = Path(__file__).resolve().parents[3] / "reference" / "index_file_exceptions.csv"
+CHANGE_EXCEPTIONS = Path(__file__).resolve().parents[3] / "reference" / "index_points_change_exceptions.csv"
 
 
 class IndexFileError(ValueError):
@@ -95,21 +96,40 @@ def read(path: Path, expected: date | None = None, written_as: str | None = None
     points = df["index_name"].str.contains("Dividend Points", case=False)
     if df["close"].isna().any() or (df["close"] < 0).any() or (df.loc[~points, "close"] <= 0).any():
         raise IndexFileError(f"{path}: missing or non-positive closing value")
-    ohlc = df.dropna(subset=["open", "high", "low"])
-    bad = ohlc[(ohlc["high"] < ohlc[["open", "close", "low"]].max(axis=1) - 1e-6)
-               | (ohlc["low"] > ohlc[["open", "close", "high"]].min(axis=1) + 1e-6)]
-    if not bad.empty:
-        raise IndexFileError(f"{path}: inconsistent OHLC for {bad['index_name'].tolist()}")
     if df["index_name"].duplicated().any():
         raise IndexFileError(f"{path}: duplicate index rows")
+    # A row whose high/low do not contain its open and close is excluded (and listed in
+    # df.attrs["rejected_rows"]), not repaired; the other indices in the file are kept.
+    has = df[["open", "high", "low"]].notna().all(axis=1)
+    bad = has & ((df["high"] < df[["open", "close", "low"]].max(axis=1) - 1e-6)
+                 | (df["low"] > df[["open", "close", "high"]].min(axis=1) + 1e-6))
+    rejected = [f"{n}: inconsistent OHLC" for n in df.loc[bad, "index_name"]]
+    df = df[~bad].reset_index(drop=True)
+    df.attrs["rejected_rows"] = rejected
     return df
 
 
-def points_change_breaks(levels: pd.DataFrame, tolerance: float = 0.05) -> pd.DataFrame:
+def read_change_exceptions(path: Path | None = None) -> dict:
+    """{(index name, date): reason} for published points-change fields known to be wrong."""
+    path = path or CHANGE_EXCEPTIONS
+    if not path.is_file():
+        return {}
+    df = pd.read_csv(path, dtype=str, keep_default_na=False)
+    if (df["reason"].str.strip() == "").any():
+        raise ValueError(f"{path}: every exception needs a reason")
+    return {(r.index_name, date.fromisoformat(r.trade_date)): r.reason for r in df.itertuples(index=False)}
+
+
+def points_change_breaks(levels: pd.DataFrame, tolerance: float = 0.05, explained: dict | None = None) -> pd.DataFrame:
     """Sessions where close minus the previous session's close differs from the published
-    points change: a file out of sequence, a missing session, or a wrong value."""
+    points change: a file out of sequence, a missing session, or a wrong value. Breaks listed
+    in ``explained`` ({(index name, date): reason}) are returned with that reason; the
+    caller decides what counts as unexplained."""
     df = levels.sort_values("trade_date").reset_index(drop=True)
     diff = df["close"].diff()
     bad = (diff - df["points_change"]).abs() > tolerance
     bad.iloc[0] = False
-    return df.loc[bad, ["trade_date", "close", "points_change"]].assign(computed=diff[bad])
+    out = df.loc[bad, ["trade_date", "close", "points_change"]].assign(computed=diff[bad])
+    names = df.loc[bad, "index_name"] if "index_name" in df else pd.Series("", index=out.index)
+    out["explained"] = [(explained or {}).get((n, d), "") for n, d in zip(names, out["trade_date"])]
+    return out

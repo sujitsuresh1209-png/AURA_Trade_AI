@@ -1,2 +1,4 @@
 file_date,written_as,reason
 2023-04-06,04-06-2023,"NSE's ind_close_all_06042023.csv writes Index Date month-first on every row (04-06-2023); 4 June 2023 was a Sunday, and the values continue the 2023-04-05 file (points-change continuity check)"
+2023-04-10,04-10-2023,"NSE's ind_close_all_10042023.csv writes Index Date month-first on every row; values continue the 2023-04-06 file (NIFTY 50 +24.90 = 17624.05 - 17599.15)"
+2023-04-11,04-11-2023,"NSE's ind_close_all_11042023.csv writes Index Date month-first on every row; values continue the 2023-04-10 file (NIFTY 50 +98.25 = 17722.30 - 17624.05)"

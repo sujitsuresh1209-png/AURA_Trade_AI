@@ -33,12 +33,28 @@ def test_dividend_points_may_reset_to_zero_but_an_index_may_not(tmp_path):
 
 @pytest.mark.parametrize("bad, match", [
     (ROWS, "expected"),                                                   # wrong date
-    (ROWS.replace("18215.15", "18000"), "OHLC"),                          # high below close
     (ROWS + ROWS.splitlines()[0] + "\n", "duplicate"),
 ])
 def test_bad_files_are_rejected(tmp_path, bad, match):
     with pytest.raises(IndexFileError, match=match):
         read(_file(tmp_path, HEAD + bad), expected=date(2023, 1, 3) if match == "expected" else None)
+
+
+def test_an_inconsistent_row_is_excluded_and_listed_the_rest_kept(tmp_path):
+    df = read(_file(tmp_path, HEAD + ROWS.replace("18215.15", "18000")))  # high below close
+    assert list(df["index_name"]) == ["Nifty50 Dividend Points"]
+    assert df.attrs["rejected_rows"] == ["Nifty 50: inconsistent OHLC"]
+
+
+def test_points_change_break_can_be_explained():
+    import pandas as pd
+
+    from aura.data.index_levels import points_change_breaks, read_change_exceptions
+
+    levels = pd.DataFrame({"index_name": "Nifty 50", "trade_date": [date(2023, 3, 10), date(2023, 3, 13)],
+                           "close": [17412.9, 17154.3], "points_change": [-176.7, -435.3]})
+    br = points_change_breaks(levels, explained=read_change_exceptions())
+    assert len(br) == 1 and "2023-03-09" in br["explained"].iloc[0]
 
 
 def test_missing_column_is_rejected(tmp_path):

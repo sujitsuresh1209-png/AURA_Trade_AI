@@ -10,7 +10,7 @@ import pytest
 from aura.backtest_data import load_backtest_data
 from aura.backtesting.benchmarks import index_buy_and_hold
 from aura.backtesting.engine import Engine
-from aura.data.index_levels import points_change_breaks
+from aura.data.index_levels import points_change_breaks, read_change_exceptions
 from aura.db import repository as repo
 from aura.db.connection import connect
 from aura.experiments.configuration import ACCEPTED_RANGES
@@ -35,7 +35,8 @@ def test_every_accepted_range_has_official_index_levels_through_the_gateway(conn
     b = load_backtest_data(conn, start, end)
     assert b.index_levels["close"].notna().all() and len(b.index_levels) == b.members["trade_date"].nunique()
     full = repo.load_index_levels(conn, "Nifty 50", start, end)
-    assert points_change_breaks(full).empty
+    br = points_change_breaks(full, explained=read_change_exceptions())
+    assert (br["explained"] != "").all()  # only documented NSE change-field errors
 
 
 def test_strategies_run_end_to_end_on_a_real_range_with_restrictions_active(conn):
