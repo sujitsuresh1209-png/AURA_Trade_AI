@@ -78,7 +78,7 @@ def compute(panels: dict, index_close: pd.Series, members: pd.DataFrame | None =
     f["rel_strength_10"] = f["ret_10"].sub(mret10, axis=0)
     mret5 = ix / ix.shift(5) - 1
     mtrend = ix / ix.rolling(20, min_periods=20).mean() - 1
-    above = (c > s20).where(s20.notna())
+    above = (c > s20).astype(float).where(s20.notna())
     if members is not None:
         above = above.where(members.reindex_like(above).fillna(False).astype(bool))
     breadth = above.mean(axis=1, skipna=True).where(above.notna().sum(axis=1) > 0)

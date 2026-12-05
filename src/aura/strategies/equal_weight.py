@@ -27,8 +27,7 @@ class EqualWeight(Strategy):
     def _rebalance_due(self, ctx) -> bool:
         if not self._started:
             return True
-        nxt = ctx._market.sessions[ctx.session_index + 1]
-        return nxt.month != ctx.date.month
+        return ctx.next_session is not None and ctx.next_session.month != ctx.date.month
 
     def on_close(self, ctx) -> None:
         if not self._rebalance_due(ctx):

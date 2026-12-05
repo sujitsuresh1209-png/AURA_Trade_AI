@@ -56,6 +56,9 @@ class MarketData:
         self.symbols = dict(zip(m["security_id"], m["symbol"]))
         self.last_member_session = m.groupby("security_id")["trade_date"].max().to_dict()
         self.index = data.index_levels.set_index("trade_date").reindex(self.sessions).astype(float)
+        cols = self.panels["adj_close"].columns
+        self.member_panel = pd.DataFrame([[s in self.members.get(d, ()) for s in cols] for d in self.sessions],
+                                         index=self.sessions, columns=cols)
 
     def bar(self, sid: int, i: int) -> dict | None:
         row = {f: self.panels[f].iat[i, self.panels[f].columns.get_loc(sid)]
@@ -80,6 +83,8 @@ class Context:
     constraints: PortfolioConstraints
     _market: MarketData = field(repr=False)
     _book: OrderBook = field(repr=False)
+    # The next session's date: NSE publishes its trading calendar in advance.
+    next_session: date | None = None
     _orders: list = field(default_factory=list, repr=False)
 
     def panel(self, name: str) -> pd.DataFrame:
@@ -87,6 +92,10 @@ class Context:
 
     def index_levels(self) -> pd.DataFrame:
         return self._market.index.iloc[: self.session_index + 1]
+
+    def member_panel(self) -> pd.DataFrame:
+        """Session x security booleans: index member on that session (up to this session)."""
+        return self._market.member_panel.iloc[: self.session_index + 1]
 
     def symbol(self, sid: int) -> str:
         return self._market.symbols.get(sid, str(sid))
@@ -173,7 +182,8 @@ class Engine:
             # 5. Strategy, on data up to this close.
             ctx = Context(t, i, False, frozenset(mkt.members.get(t, ())),
                           frozenset(s for s in mkt.members.get(t, ()) if mkt.bar(s, i) is not None),
-                          pf.cash, equity, {k: Position(**vars(v)) for k, v in pf.positions.items()}, c, mkt, book)
+                          pf.cash, equity, {k: Position(**vars(v)) for k, v in pf.positions.items()}, c, mkt, book,
+                          next_session=nxt)
             strategy.on_close(ctx)
             new.extend(ctx._orders)
             seen: set = set()

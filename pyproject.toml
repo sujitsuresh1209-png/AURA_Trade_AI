@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "aura"
 version = "0.1.0"
-description = "AURA Trade AI: research engine for systematic trading on Indian markets (Phase 1: data foundation)"
+description = "AURA Trade AI: research engine for systematic trading on Indian markets (Phase 2: backtester, costs, first model)"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -14,6 +14,9 @@ dependencies = [
     "requests>=2.31",
     "psycopg[binary]>=3.1",
     "pydantic>=2.5",
+    "xgboost>=2.0",
+    "scikit-learn>=1.4",
+    "scipy>=1.11",
 ]
 
 [project.optional-dependencies]

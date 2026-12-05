@@ -348,6 +348,19 @@ def cmd_backtest_data(args) -> int:
     return 0
 
 
+def cmd_backtest_run(args) -> int:
+    from aura.experiments import configuration, reporting, walk_forward
+
+    cfg = configuration.load(Path(args.config))
+    out = Path(args.out) if args.out else get_settings().reports_dir / "phase2" / (
+        cfg["name"] + ("_holdout" if args.holdout else "_development"))
+    with _connect() as conn:
+        r = walk_forward.run(conn, cfg, out, include_holdout=args.holdout)
+    print(reporting.range_tables(r["summary"]))
+    print(f"Wrote {out}")
+    return 0
+
+
 def cmd_universe(args) -> int:
     from aura.pipeline import universe
 
@@ -390,6 +403,12 @@ def build_parser() -> argparse.ArgumentParser:
     mc.add_argument("--start", type=_date, help="download missing files for sessions from this date")
     mc.add_argument("--end", type=_date)
     mc.set_defaults(func=cmd_ingest_mcap)
+    bt = sub.add_parser("backtest", help="Phase 2 backtests").add_subparsers(dest="cmd", required=True)
+    br = bt.add_parser("run", help="run an experiment configuration on the accepted ranges")
+    br.add_argument("--config", default="experiments/phase2.toml")
+    br.add_argument("--out", help="output directory (default reports/phase2/<name>_development)")
+    br.add_argument("--holdout", action="store_true", help="also evaluate the final holdout range (run once)")
+    br.set_defaults(func=cmd_backtest_run)
     il = ing.add_parser("index-levels", help="daily index values from NSE's ind_close_all files")
     il.add_argument("--start", type=_date, required=True)
     il.add_argument("--end", type=_date, required=True)
