@@ -56,3 +56,33 @@ def forward_returns(adj_open: pd.DataFrame, last_member_index: dict, horizon: in
 
 def labels(fwd: pd.DataFrame, hurdle: float = DEFAULT_HURDLE) -> pd.DataFrame:
     return (fwd > hurdle).astype(float).where(fwd.notna())
+
+
+# Phase 3 primary target ------------------------------------------------------------------
+PHASE3_HORIZON = 10
+MIN_BENCHMARK_COVERAGE = 0.8
+
+
+def excess_forward_returns(fwd: pd.DataFrame, members: pd.DataFrame,
+                           min_coverage: float = MIN_BENCHMARK_COVERAGE) -> tuple[pd.DataFrame, pd.Series]:
+    """Forward return in excess of the equal-weight constituent benchmark.
+
+    ``fwd`` comes from ``forward_returns`` (entry at the open of T+1, exit at the open of
+    T+1+h, or the forced exit of a security leaving the index). The benchmark for decision
+    date T is the equal-weight average of ``fwd`` over the securities that are index
+    members on T and have a forward return: an equal-weight portfolio of T's constituents
+    bought at the open of T+1, whose leavers are sold at their forced exit and held as cash
+    (no interest) for the rest of the window. Securities that join after T are not in it:
+    they were not candidates on T.
+
+    A date's benchmark (and so every excess return on it) is NaN when fewer than
+    ``min_coverage`` of T's members have a forward return: near the range end only the
+    early leavers have one, and an average of leavers alone is not the constituent
+    benchmark. Returns (excess frame, benchmark series)."""
+    m = members.reindex(index=fwd.index, columns=fwd.columns).fillna(False).astype(bool)
+    f = fwd.where(m)
+    n_members = m.sum(axis=1)
+    n_valid = f.notna().sum(axis=1)
+    ok = (n_members > 0) & (n_valid >= min_coverage * n_members)
+    bench = f.mean(axis=1, skipna=True).where(ok)
+    return f.sub(bench, axis=0), bench

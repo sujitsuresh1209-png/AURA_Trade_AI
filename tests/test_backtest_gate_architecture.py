@@ -167,3 +167,16 @@ def test_research_packages_import_no_database_or_pipeline_module():
                     [n.module or ""] if isinstance(n, ast.ImportFrom) else []
                 bad += [(f.relative_to(SRC).as_posix(), m) for m in names if m.startswith(FORBIDDEN_IMPORTS)]
     assert bad == []
+
+
+def test_torch_is_imported_only_by_the_deep_learning_package():
+    # The neural networks are an optional extra; everything else (engine, costs, strategies,
+    # data access) must work without torch, and torch code stays in one reviewed place.
+    users = set()
+    for f in sorted(SRC.rglob("*.py")):
+        for n in ast.walk(ast.parse(f.read_text())):
+            names = [a.name for a in n.names] if isinstance(n, ast.Import) else \
+                [n.module or ""] if isinstance(n, ast.ImportFrom) else []
+            if any(m == "torch" or m.startswith("torch.") for m in names):
+                users.add(f.relative_to(SRC).as_posix())
+    assert users and all(u.startswith("models/deep/") for u in users), users

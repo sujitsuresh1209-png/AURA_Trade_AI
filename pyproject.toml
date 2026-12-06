@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "aura"
 version = "0.1.0"
-description = "AURA Trade AI: research engine for systematic trading on Indian markets (Phase 2: backtester, costs, first model)"
+description = "AURA Trade AI: research engine for systematic trading on Indian markets (Phase 3: sequence models, exploratory)"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -21,6 +21,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-cov>=5"]
+# Phase 3 neural networks (CPU is sufficient; see docs/PHASE3_REPORT.md).
+dl = ["torch>=2.3"]
 
 [project.scripts]
 aura = "aura.cli:main"

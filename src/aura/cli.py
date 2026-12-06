@@ -365,6 +365,34 @@ def cmd_backtest_run(args) -> int:
     return 0
 
 
+def cmd_research_run(args) -> int:
+    import subprocess
+
+    from aura.experiments import configuration, deep_walk_forward, reporting
+
+    cfg = configuration.load_phase3(Path(args.config))
+    models = [m.strip() for m in args.models.split(",") if m.strip()]
+    unknown = [m for m in models if m not in cfg["models"]]
+    if unknown:
+        raise ValueError(f"models not in the configuration: {unknown}")
+    tag = args.tag or "_".join(models)
+    out = Path(args.out) if args.out else get_settings().reports_dir / "phase3" / f"{cfg['name']}_{tag}"
+    model_dir = Path(args.model_dir) if args.model_dir else Path("models") / "phase3" / f"{cfg['name']}_{tag}"
+    try:
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+        dirty = bool(subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], capture_output=True,
+                                    text=True, check=True).stdout.strip())
+        commit += "+uncommitted-changes" if dirty else ""
+    except (OSError, subprocess.CalledProcessError):
+        commit = "unknown"
+    with _connect() as conn:
+        r = deep_walk_forward.run(conn, cfg, out, model_dir, models, commit)
+    print("EXPLORATORY results (every accepted range was examined in Phase 2):")
+    print(reporting.range_tables(r["summary"]))
+    print(f"Wrote {out} (checkpoints in {model_dir})")
+    return 0
+
+
 def cmd_universe(args) -> int:
     from aura.pipeline import universe
 
@@ -413,6 +441,15 @@ def build_parser() -> argparse.ArgumentParser:
     br.add_argument("--out", help="output directory (default reports/phase2/<name>_development)")
     br.add_argument("--holdout", action="store_true", help="also evaluate the final holdout range (run once)")
     br.set_defaults(func=cmd_backtest_run)
+    rs = sub.add_parser("research", help="Phase 3 exploratory model research").add_subparsers(dest="cmd",
+                                                                                             required=True)
+    rr = rs.add_parser("run", help="walk-forward folds for the listed models (results are exploratory)")
+    rr.add_argument("--config", default="experiments/phase3.toml")
+    rr.add_argument("--models", required=True, help="comma-separated: linear,mlp,xgboost_excess,gru,lstm")
+    rr.add_argument("--tag", help="output name suffix (default: the model list)")
+    rr.add_argument("--out", help="output directory (default reports/phase3/<name>_<tag>)")
+    rr.add_argument("--model-dir", help="checkpoint directory (default models/phase3/<name>_<tag>)")
+    rr.set_defaults(func=cmd_research_run)
     il = ing.add_parser("index-levels", help="daily index values from NSE's ind_close_all files")
     il.add_argument("--start", type=_date, required=True)
     il.add_argument("--end", type=_date, required=True)

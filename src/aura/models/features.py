@@ -94,3 +94,19 @@ def long_table(features: dict) -> pd.DataFrame:
     out = pd.concat(parts, axis=1)
     out.index.names = ["trade_date", "security_id"]
     return out.reset_index()
+
+
+# Phase 3: four bar-shape features with a one-session warm-up, used as extra per-step inputs
+# of the sequence models (``FEATURES`` and ``compute`` are unchanged, so the Phase 2 XGBoost
+# inputs are unaffected). Same rules: backward-looking, scale-free, within one range.
+SEQUENCE_FEATURES = ["gap_1", "oc_ret", "range_pct", "close_loc"]
+
+
+def compute_sequence(panels: dict) -> dict:
+    """gap_1: open / previous close - 1 (overnight move); oc_ret: close / open - 1 (the day's
+    move); range_pct: (high - low) / close; close_loc: where the close sits in the day's range
+    (0 = low, 1 = high; 0.5 when high == low)."""
+    o, c, h, lo = panels["adj_open"], panels["adj_close"], panels["adj_high"], panels["adj_low"]
+    width = h - lo
+    loc = ((c - lo) / width.where(width > 0)).where(width > 0, 0.5).where(c.notna() & width.notna())
+    return {"gap_1": o / c.shift(1) - 1, "oc_ret": c / o - 1, "range_pct": width / c, "close_loc": loc}

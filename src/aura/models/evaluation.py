@@ -62,3 +62,77 @@ def stability(pred: pd.DataFrame, top: int = 5) -> dict:
             keep.append(len(ta & tb) / top)
     return {"rank_corr_day_to_day": float(np.nanmean(corrs)) if corrs else float("nan"),
             "top5_retention_day_to_day": float(np.mean(keep)) if keep else float("nan")}
+
+
+# Phase 3: regression and ranking metrics --------------------------------------------------
+def daily_rank_ic(dates, score, y, min_names: int = 5) -> pd.Series:
+    """Spearman correlation between scores and realised values, computed separately on each
+    decision date (the cross-section the strategy ranks), indexed by date."""
+    df = pd.DataFrame({"d": dates, "s": np.asarray(score, float), "y": np.asarray(y, float)}).dropna()
+    if df.empty:
+        return pd.Series(dtype=float)
+    g = df.groupby("d")
+    df["rs"] = g["s"].rank()
+    df["ry"] = g["y"].rank()
+    df["n"] = g["s"].transform("size")
+    df = df[df["n"] >= min_names]
+    if df.empty:
+        return pd.Series(dtype=float)
+    g = df.groupby("d")
+    a = df["rs"] - g["rs"].transform("mean")
+    b = df["ry"] - g["ry"].transform("mean")
+    num = (a * b).groupby(df["d"]).sum()
+    den = np.sqrt((a * a).groupby(df["d"]).sum() * (b * b).groupby(df["d"]).sum())
+    return (num / den.where(den > 0)).dropna().sort_index()
+
+
+def block_bootstrap_ci(x, block: int = 10, n_boot: int = 2000, level: float = 0.90, seed: int = 0) -> tuple:
+    """Moving-block bootstrap interval for the mean of a serially correlated series (blocks
+    of ``block`` consecutive values keep the overlap of 10-session targets together)."""
+    x = np.asarray(x, float)
+    x = x[np.isfinite(x)]
+    if len(x) < 2 * block:
+        return float("nan"), float("nan")
+    rng = np.random.default_rng(seed)
+    nb = int(np.ceil(len(x) / block))
+    starts = rng.integers(0, len(x) - block + 1, size=(n_boot, nb))
+    idx = (starts[:, :, None] + np.arange(block)[None, None, :]).reshape(n_boot, -1)[:, : len(x)]
+    means = x[idx].mean(axis=1)
+    lo, hi = np.percentile(means, [(1 - level) / 2 * 100, (1 + level) / 2 * 100])
+    return float(lo), float(hi)
+
+
+def ranking_metrics(pred: pd.DataFrame, top_k: int = 3, horizon: int = 10) -> dict:
+    """``pred``: trade_date, security_id, score, excess (raw excess return), target
+    (standardised excess). Rows without a label are ignored."""
+    p = pred.dropna(subset=["excess", "score"])
+    if p.empty:
+        return {"rows": 0}
+    ic = daily_rank_ic(p["trade_date"], p["score"], p["excess"])
+    dates = list(ic.index)
+    non_overlap = ic.iloc[::horizon]       # every h-th date: non-overlapping targets
+    lo, hi = block_bootstrap_ci(ic.to_numpy(), block=horizon)
+    srt = p.sort_values(["trade_date", "score"], ascending=[True, False])
+    top = srt.groupby("trade_date").head(top_k)
+    bottom = srt.groupby("trade_date").tail(top_k)
+    spread = (top.groupby("trade_date")["excess"].mean() - bottom.groupby("trade_date")["excess"].mean())
+    t = p["target"].to_numpy(float)
+    s = p["score"].to_numpy(float)
+    ok = np.isfinite(t)
+    return {
+        "rows": len(p), "sessions": len(dates),
+        "rank_ic_mean": float(ic.mean()) if len(ic) else float("nan"),
+        "rank_ic_sd": float(ic.std(ddof=1)) if len(ic) > 1 else float("nan"),
+        "rank_ic_ci90_low": lo, "rank_ic_ci90_high": hi,
+        "rank_ic_positive_share": float((ic > 0).mean()) if len(ic) else float("nan"),
+        "rank_ic_non_overlapping_mean": float(non_overlap.mean()) if len(non_overlap) else float("nan"),
+        "rank_ic_non_overlapping_n": len(non_overlap),
+        "top_k_excess_mean": float(top.groupby("trade_date")["excess"].mean().mean()),
+        "top_bottom_spread_mean": float(spread.mean()),
+        "top_k_hit_rate": float((top["excess"] > 0).mean()),
+        "directional_accuracy": float((np.sign(s) == np.sign(p["excess"].to_numpy(float))).mean()),
+        "mae_target": float(np.abs(s[ok] - t[ok]).mean()) if ok.any() else float("nan"),
+        "rmse_target": float(np.sqrt(((s[ok] - t[ok]) ** 2).mean())) if ok.any() else float("nan"),
+        "rmse_zero_forecast": float(np.sqrt((t[ok] ** 2).mean())) if ok.any() else float("nan"),
+        "score_sd": float(np.std(s)),
+    }
