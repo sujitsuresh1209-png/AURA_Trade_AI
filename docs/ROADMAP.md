@@ -117,4 +117,12 @@ costs on the untouched holdout. Phase 3 does not start until the user approves P
 
 The original Phase 2 results are preserved; corrected figures are a labelled diagnostic re-run
 ([PHASE2_REPORT.md, section 15](PHASE2_REPORT.md#15-phase-21-cost-model-and-accounting-verification)).
-The nine phases above are unchanged, and Phase 3 is not authorised.
+The nine phases above are unchanged.
+
+**Phase 3 status (2026-12-06).** The user authorised stages 3.1–3.3 only. They are
+implemented: sequence pipeline, training-only scaling, excess-return target, linear, MLP and
+same-target XGBoost controls, GRU and LSTM, with an exploratory walk-forward on the accepted
+ranges ([PHASE3_REPORT.md](PHASE3_REPORT.md)). Under the rule above, no model is adopted: none
+beat equal weight after costs, and all results are exploratory because every range had been
+examined before. The Transformer (stage 3.4), ensembles, TFT, PatchTST and Phases 4–9 are not
+authorised.

@@ -28,7 +28,40 @@ strategy on untouched out-of-sample data after realistic costs. See
 >
 > See [section 15 of the report](docs/PHASE2_REPORT.md#15-phase-21-cost-model-and-accounting-verification).
 >
-> There is no live trading, paper trading or broker connection. Phase 3 has not started.
+> **Phase 3, stages 3.1–3.3 (sequence models): implemented; results EXPLORATORY.**
+> - Built: sequence windows, training-only scaling, the 10-session excess-return target,
+>   linear / MLP / same-target XGBoost controls, GRU and LSTM, an exploratory walk-forward
+>   (ranges 1 -> 2, 1–2 -> 3, 1–3 -> 6) with purge, embargo, label-shuffle controls and a
+>   live-versus-precomputed check.
+> - Result: no model beat equal weight (60%) after costs in any fold, and no ranking signal
+>   is distinguishable from zero. GRU and LSTM did not beat a ridge regression. All models
+>   are rejected as trading strategies; the ridge is kept as the research baseline.
+> - Every accepted range had already been examined, so none of this is independent
+>   out-of-sample evidence. See [docs/PHASE3_REPORT.md](docs/PHASE3_REPORT.md).
+>
+> There is no live trading, paper trading or broker connection. The Transformer, ensembles
+> and later phases are not authorised.
+
+## Phase 3 commands
+
+Needs the optional extra: `pip install -e ".[dev,dl]"` (CPU PyTorch is enough). Results go to
+`reports/phase3/` and checkpoints to `models/phase3/`; neither is committed.
+
+```bash
+aura research run --models linear,mlp,xgboost_excess --tag stage1
+```
+
+```bash
+aura research run --models gru --tag stage2_gru
+```
+
+```bash
+aura research run --models lstm --tag stage3_lstm
+```
+
+The configuration `experiments/phase3.toml` was committed before any result was produced;
+the loader refuses a Phase 3 configuration that is not marked exploratory or that names a
+holdout.
 
 ## Phase 2 commands
 
