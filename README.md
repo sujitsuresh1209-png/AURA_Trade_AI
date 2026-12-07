@@ -46,6 +46,10 @@ strategy on untouched out-of-sample data after realistic costs. See
 > - It is not part of the accepted ranges. `get_prices` and the backtest gateway refuse it
 >   (`aura.sealed`), and no evaluation protocol is approved. No model or backtest has been
 >   run on it. See [docs/PHASE1_HISTORICAL_EXTENSION_2019_2022.md](docs/PHASE1_HISTORICAL_EXTENSION_2019_2022.md).
+> - Phase 1.1 closure audit (audit only, still sealed):
+>   [docs/PHASE1_1_CLOSURE_AUDIT.md](docs/PHASE1_1_CLOSURE_AUDIT.md).
+> - Future evaluation options and the recommended forward-validation protocol (design only):
+>   [docs/PHASE3_FUTURE_EVALUATION_PROTOCOL.md](docs/PHASE3_FUTURE_EVALUATION_PROTOCOL.md).
 >
 > There is no live trading, paper trading or broker connection. The Transformer, ensembles
 > and later phases are not authorised.

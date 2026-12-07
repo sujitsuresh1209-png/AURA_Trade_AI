@@ -304,6 +304,70 @@ def cmd_check_universe(args) -> int:
     return 0
 
 
+def cmd_check_quality_scope(args) -> int:
+    """Classify a stored quality run's issues by universe scope and nature (read-only)."""
+    import json
+
+    from aura.data import quality_scope as qs
+    from aura.data.membership import MembershipError
+    from aura.data.securities import SymbolResolver
+    from aura.db import repository as repo
+    from aura.pipeline import load_membership_object
+
+    out_dir = Path(args.out)
+    with _connect() as conn:
+        conn.read_only = True
+        run = conn.execute("SELECT run_id, start_date, end_date, errors, passed FROM data_quality_runs "
+                           "WHERE run_id = %s", (args.run_id,)).fetchone()
+        if run is None:
+            print(f"no quality run {args.run_id}")
+            return 2
+        _, start, end, _, _ = run
+        issues = pd.DataFrame(conn.execute(
+            "SELECT check_name, severity, trade_date, symbol, detail FROM data_quality_issues WHERE run_id = %s",
+            (args.run_id,)).fetchall(), columns=["check", "severity", "trade_date", "symbol", "detail"])
+        m = load_membership_object(conn, args.index)
+        res = SymbolResolver(repo.load_security_master(conn))
+        actions = repo.load_corporate_actions(conn)
+        cal = repo.load_calendar(conn)
+        # a run over the whole store records no bounds: use the store's calendar
+        start = start or (cal[0] if cal else None)
+        end = end or (cal[-1] if cal else None)
+        sessions = [d for d in cal if start <= d <= end] if cal else []
+    cache: dict = {}
+
+    def members_on(d):
+        # Outside the membership coverage (e.g. an issue dated before the first session)
+        # membership is unknown: no member on that date; the symbol-level universe test applies.
+        if d not in cache:
+            try:
+                cache[d] = {res.symbol_on(s, d) for s in m.members_on(d)}
+            except MembershipError:
+                cache[d] = set()
+        return cache[d]
+
+    universe = set().union(*(members_on(d) for d in sessions)) - {None} if sessions else set()
+    ann = qs.read_annotations(Path(args.annotations)) if args.annotations else None
+    classified, problems = qs.classify(issues, members_on, universe, ann, actions, start, end)
+    summary = qs.scoped_summary(classified, problems)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tag = f"run{args.run_id}"
+    (out_dir / f"quality_scope_{tag}.md").write_text(qs.render_markdown(
+        classified, summary, {"run": args.run_id, "range": f"{start}..{end}", "index": args.index,
+                              "annotations": args.annotations or "(none)"}), encoding="utf-8")
+    (out_dir / f"quality_scope_{tag}.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    classified.to_csv(out_dir / f"quality_scope_{tag}.csv", index=False)
+    print(f"raw result {summary['raw_result']} ({summary['errors']} errors); universe result "
+          f"{summary['universe_result']} ({summary['universe_errors']} on index securities, "
+          f"{summary['universe_blocking_errors']} blocking)")
+    print("errors by scope:", summary["errors_by_scope"])
+    print("errors by nature:", summary["errors_by_nature"])
+    for x in problems:
+        print("ANNOTATION PROBLEM:", x)
+    print(f"written to {out_dir}")
+    return 0 if summary["universe_result"] == "CLEAN" else 1
+
+
 def cmd_check_eligibility(args) -> int:
     from aura.pipeline import backtest_eligibility
 
@@ -592,6 +656,14 @@ def build_parser() -> argparse.ArgumentParser:
     ce.add_argument("--exceptions", default="reference/nifty50_size_exceptions.csv")
     ce.add_argument("--adjust", choices=["none", "split", "total"], default="total")
     ce.set_defaults(func=cmd_check_eligibility)
+
+    cq = chk.add_parser("quality-scope", help="classify a stored quality run's issues by universe scope and "
+                        "nature (read-only; the raw verdict is unchanged)")
+    cq.add_argument("--run-id", type=int, required=True)
+    cq.add_argument("--index", default="NIFTY 50")
+    cq.add_argument("--annotations", help="genuine-market-event annotations CSV (sourced rows only)")
+    cq.add_argument("--out", required=True, help="directory for the report (keep outside sealed directories)")
+    cq.set_defaults(func=cmd_check_quality_scope)
 
     u = sub.add_parser("universe", help="index members on a date")
     u.add_argument("date", type=_date)
