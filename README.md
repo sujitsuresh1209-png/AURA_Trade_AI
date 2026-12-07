@@ -39,6 +39,14 @@ strategy on untouched out-of-sample data after realistic costs. See
 > - Every accepted range had already been examined, so none of this is independent
 >   out-of-sample evidence. See [docs/PHASE3_REPORT.md](docs/PHASE3_REPORT.md).
 >
+> **Phase 1 historical extension 2019–2022: built and SEALED, not evaluated.**
+> - NIFTY 50 data for 2019-01-01..2022-12-31 (prices, membership from NSE Indices press
+>   releases, corporate actions, calendar, index levels) is in a separate database and under
+>   `data/sealed/phase1_2019_2022/` (outside Git), with a SHA-256 manifest.
+> - It is not part of the accepted ranges. `get_prices` and the backtest gateway refuse it
+>   (`aura.sealed`), and no evaluation protocol is approved. No model or backtest has been
+>   run on it. See [docs/PHASE1_HISTORICAL_EXTENSION_2019_2022.md](docs/PHASE1_HISTORICAL_EXTENSION_2019_2022.md).
+>
 > There is no live trading, paper trading or broker connection. The Transformer, ensembles
 > and later phases are not authorised.
 
