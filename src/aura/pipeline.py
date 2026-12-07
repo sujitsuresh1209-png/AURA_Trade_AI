@@ -14,7 +14,7 @@ import pandas as pd
 import psycopg
 
 from aura.calendar import eod_available_at, now_ist, weekdays_between
-from aura.config import Settings
+from aura.config import Settings, reference_path
 from aura.data import bhavcopy
 from aura.data.adjust import adjust_prices
 from aura.data.continuity import classify_days
@@ -89,6 +89,9 @@ def ingest_bhavcopy_range(
 ) -> IngestSummary:
     """Download (or reuse cached) bhavcopies for ``start..end`` and load them. Resumable:
     dates already loaded are skipped unless ``refresh``. Each day commits separately."""
+    from aura.sealed import guard_ingest_range
+
+    guard_ingest_range(conn, start, end, "bhavcopies")
     client = client or PoliteClient(
         settings.request_delay_seconds, settings.request_timeout_seconds, settings.max_retries
     )
@@ -422,7 +425,7 @@ def ingest_supplement(conn: psycopg.Connection, path: Path | None = None) -> dic
     whose ex-date is the announced record date are ``parsed``; rows whose ex-date or ratio
     had to be inferred (price move, first session with a new ISIN) are ``needs_review``:
     applied only when the prices confirm them, and listed in the quality report."""
-    path = path or SUPPLEMENT_PATH
+    path = path or reference_path("corporate_actions_supplement.csv", SUPPLEMENT_PATH)
     df = pd.read_csv(path, dtype=str, keep_default_na=False)
     if list(df.columns) != SUPPLEMENT_COLUMNS:
         raise ValueError(f"{path}: expected columns {SUPPLEMENT_COLUMNS}, got {list(df.columns)}")
@@ -486,11 +489,15 @@ def ingest_index_levels(conn: psycopg.Connection, settings: Settings, start: dat
                         client: PoliteClient | None = None, download: bool = True) -> dict:
     """NSE's daily index file for every loaded session in start..end (downloaded if missing and
     ``download``), validated and stored. A session with no file is listed, never filled in."""
+    from aura.sealed import guard_ingest_range
+
+    guard_ingest_range(conn, start, end, "index levels")
     from aura.data import index_levels
 
     client = client or PoliteClient(settings.request_delay_seconds, settings.request_timeout_seconds,
                                     settings.max_retries)
     exceptions = index_levels.read_exceptions()
+    row_exceptions = index_levels.read_row_exceptions()
     loaded, missing, invalid, rejected_rows, rows = [], [], [], [], 0
     for d in repo.load_calendar(conn):
         if not start <= d <= end:
@@ -502,7 +509,8 @@ def ingest_index_levels(conn: psycopg.Connection, settings: Settings, start: dat
             missing.append(d)
             continue
         try:
-            df = index_levels.read(path, expected=d, written_as=exceptions.get(d))
+            df = index_levels.read(path, expected=d, written_as=exceptions.get(d),
+                                   drop_rows=row_exceptions.get(d))
         except index_levels.IndexFileError as e:
             invalid.append((d, str(e)))
             continue
@@ -1095,6 +1103,9 @@ def _prices_for_security(
     adjust: str, allow_discontinuities: bool, discontinuities_path: Path | None, allow_unverified: bool,
 ) -> pd.DataFrame:
     """get_prices for a known security id (shared by get_prices and the backtest gateway)."""
+    from aura.sealed import guard_price_access
+
+    guard_price_access(conn, start, end)
     symbol = label
     symbols, raw, actions = _security_inputs(conn, sid, master)
     if end:
@@ -1103,6 +1114,8 @@ def _prices_for_security(
     out.insert(0, "security_id", sid)
     if start:
         out = out[out["trade_date"] >= start]
+    if not out.empty:
+        guard_price_access(conn, out["trade_date"].min(), out["trade_date"].max())
     if not allow_discontinuities and not out.empty:
         from aura.data.discontinuities import (
             PriceDiscontinuityError,

@@ -70,6 +70,27 @@ def cmd_ingest_actions(args) -> int:
     return 0
 
 
+def cmd_ingest_actions_api(args) -> int:
+    from aura.data.http import PoliteClient
+    from aura.data.nse_ca_api import fetch_range, to_export_csv
+    from aura.pipeline import ingest_corporate_actions
+
+    st = get_settings()
+    paths = fetch_range(PoliteClient(st.request_delay_seconds, st.request_timeout_seconds, st.max_retries),
+                        args.start, args.end, st.raw_dir)
+    out = st.raw_dir / "nse" / "ca_api" / f"CF-CA-equities-api_{args.start}_{args.end}.csv"
+    out.write_text(to_export_csv(paths), encoding="utf-8")
+    print(f"{len(paths)} monthly API responses -> {out}")
+    with _connect() as conn:
+        r = ingest_corporate_actions(conn, out, st)
+    print("\n".join(r["validation"].lines()))
+    if not r["valid"]:
+        print("Export NOT loaded.")
+        return 1
+    print("\n".join(f"{k}: {v}" for k, v in r.items() if k not in {"validation", "valid"}))
+    return 0
+
+
 def cmd_ingest_supplement(args) -> int:
     from aura.pipeline import ingest_supplement
 
@@ -403,6 +424,27 @@ def cmd_universe(args) -> int:
     return 0
 
 
+def cmd_sealed_mark(args) -> int:
+    from aura.sealed import SEALED_DATASETS, mark_database
+
+    with _connect() as conn:
+        mark_database(conn, args.dataset)
+    ds = SEALED_DATASETS[args.dataset]
+    print(f"Database marked as the sealed store for {ds.dataset_id} ({ds.start}..{ds.end}). "
+          "Its prices cannot be read through get_prices or the backtest gateway.")
+    return 0
+
+
+def cmd_sealed_verify(args) -> int:
+    from aura.sealed import verify_manifest
+
+    problems = verify_manifest(Path(args.root))
+    for x in problems[:50]:
+        print(f"  {x}")
+    print("manifest intact" if not problems else f"{len(problems)} problem(s)")
+    return 1 if problems else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="aura", description="AURA Trade AI: Phase 1 data foundation")
     p.add_argument("-v", "--verbose", action="store_true")
@@ -422,6 +464,11 @@ def build_parser() -> argparse.ArgumentParser:
     a = ing.add_parser("corporate-actions", help="NSE corporate actions CSV export (CF-CA-equities*.csv)")
     a.add_argument("file")
     a.set_defaults(func=cmd_ingest_actions)
+    ap = ing.add_parser("corporate-actions-api",
+                        help="NSE corporate actions JSON (same rows as the CF-CA export) for --start..--end")
+    ap.add_argument("--start", type=_date, required=True)
+    ap.add_argument("--end", type=_date, required=True)
+    ap.set_defaults(func=cmd_ingest_actions_api)
     aa = ing.add_parser("corporate-actions-archive",
                         help="corporate actions from NSE's daily book-closure files (official archive)")
     aa.add_argument("--start", type=_date, required=True)
@@ -491,6 +538,15 @@ def build_parser() -> argparse.ArgumentParser:
     pr.add_argument("--rows", type=int, default=15)
     pr.add_argument("--csv", help="also write all rows to this CSV file")
     pr.set_defaults(func=cmd_prices)
+
+    sl = sub.add_parser("sealed", help="sealed holdout datasets (no price access)").add_subparsers(
+        dest="cmd", required=True)
+    sm = sl.add_parser("mark", help="mark the (empty) connected database as a sealed dataset's store")
+    sm.add_argument("--dataset", required=True, choices=["phase1_2019_2022"])
+    sm.set_defaults(func=cmd_sealed_mark)
+    sv = sl.add_parser("verify", help="re-check a sealed directory against its manifest checksums")
+    sv.add_argument("--root", required=True)
+    sv.set_defaults(func=cmd_sealed_verify)
 
     ins = sub.add_parser("inspect", help="check files without a database").add_subparsers(dest="cmd", required=True)
     ib = ins.add_parser("bhavcopy", help="parse bhavcopy zip/csv files and run row-level checks")

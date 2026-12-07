@@ -58,3 +58,11 @@ def get_settings() -> Settings:
     if "AURA_REQUEST_DELAY_SECONDS" in env:
         kwargs["request_delay_seconds"] = float(env["AURA_REQUEST_DELAY_SECONDS"])
     return Settings(**kwargs)
+
+
+def reference_path(name: str, default: Path) -> Path:
+    """Path of a reference CSV: ``$AURA_REFERENCE_DIR/name`` when that variable is set (used
+    only for a sealed dataset's separate reference files), else ``default`` (the repository's
+    reference/ directory). Read at call time."""
+    d = os.environ.get("AURA_REFERENCE_DIR")
+    return Path(d) / name if d else default

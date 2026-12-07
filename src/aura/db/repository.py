@@ -43,6 +43,9 @@ def record_source_file(
     available_at: datetime | None = None,
     published_at: datetime | None = None,
 ) -> None:
+    from aura.sealed import guard_write
+
+    guard_write(conn, [trade_date], f"{source} file record")
     conn.execute(
         """
         INSERT INTO source_files (trade_date, source, status, source_format, url, sha256, row_count,
@@ -68,6 +71,9 @@ def upsert_prices(conn: psycopg.Connection, df: pd.DataFrame) -> int:
     """Bulk upsert canonical price rows (replaces a day's rows for the same key)."""
     if df.empty:
         return 0
+    from aura.sealed import guard_write
+
+    guard_write(conn, pd.to_datetime(df["trade_date"]).dt.date.unique(), "prices")
     with conn.cursor() as cur:
         cur.execute("CREATE TEMP TABLE IF NOT EXISTS _prices_in (LIKE eod_prices_raw) ON COMMIT DROP")
         cur.execute("TRUNCATE _prices_in")
@@ -409,6 +415,9 @@ INDEX_LEVEL_COLUMNS = ["index_name", "trade_date", "open", "high", "low", "close
 
 
 def upsert_index_levels(conn: psycopg.Connection, df: pd.DataFrame, file_sha256: str) -> int:
+    from aura.sealed import guard_write
+
+    guard_write(conn, pd.to_datetime(df["trade_date"]).dt.date.unique(), "index levels")
     vals = df[INDEX_LEVEL_COLUMNS].astype(object)
     rows = [tuple(_none(v) for v in r) + (file_sha256,) for r in vals.itertuples(index=False)]
     cols = ", ".join(INDEX_LEVEL_COLUMNS)

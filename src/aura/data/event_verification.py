@@ -31,6 +31,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from aura.config import reference_path
 from aura.data.adjust import EventDecision
 
 REFERENCE = Path(__file__).resolve().parents[3] / "reference"
@@ -82,7 +83,7 @@ class DemergerEntitlement:
 
 
 def read_rights_announcements(path: Path | None = None) -> dict[str, list[RightsAnnouncement]]:
-    path = path or RIGHTS_ANNOUNCEMENTS
+    path = path or reference_path("rights_announcements.csv", RIGHTS_ANNOUNCEMENTS)
     if not path.is_file():
         return {}
     df = pd.read_csv(path, dtype=str, keep_default_na=False)
@@ -98,7 +99,7 @@ def read_rights_announcements(path: Path | None = None) -> dict[str, list[Rights
 
 
 def read_demerger_entitlements(path: Path | None = None) -> dict[tuple[str, date], DemergerEntitlement]:
-    path = path or DEMERGER_ENTITLEMENTS
+    path = path or reference_path("demerger_entitlements.csv", DEMERGER_ENTITLEMENTS)
     if not path.is_file():
         return {}
     df = pd.read_csv(path, dtype=str, keep_default_na=False)

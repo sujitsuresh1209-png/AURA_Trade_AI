@@ -25,6 +25,7 @@ import pandas as pd
 DEFAULT_PATH = Path(__file__).resolve().parents[3] / "reference" / "price_discontinuities.csv"
 COLUMNS = ["symbol", "symbol_before", "last_session_before", "first_session_after", "kind", "evidence"]
 KINDS = ("capital_reduction", "unexplained_suspension_jump", "unvalued_demerger")
+from aura.config import reference_path
 
 
 class PriceDiscontinuityError(ValueError):
@@ -50,7 +51,7 @@ class Discontinuity:
 
 
 def read_discontinuities(path: Path | None = None) -> list[Discontinuity]:
-    path = path or DEFAULT_PATH
+    path = path or reference_path("price_discontinuities.csv", DEFAULT_PATH)
     if not path.is_file():
         return []
     df = pd.read_csv(path, dtype=str, keep_default_na=False)

@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from aura.config import reference_path
 from aura.data.http import NotFound, PoliteClient
 
 URL = "https://nsearchives.nseindia.com/content/indices/ind_close_all_{d:%d%m%Y}.csv"
@@ -28,6 +29,7 @@ COLUMNS = {
 
 EXCEPTIONS = Path(__file__).resolve().parents[3] / "reference" / "index_file_exceptions.csv"
 CHANGE_EXCEPTIONS = Path(__file__).resolve().parents[3] / "reference" / "index_points_change_exceptions.csv"
+ROW_EXCEPTIONS = Path(__file__).resolve().parents[3] / "reference" / "index_row_exceptions.csv"
 
 
 class IndexFileError(ValueError):
@@ -36,13 +38,29 @@ class IndexFileError(ValueError):
 
 def read_exceptions(path: Path | None = None) -> dict:
     """{file date: date string as NSE wrote it}, for files known to write their date wrongly."""
-    path = path or EXCEPTIONS
+    path = path or reference_path("index_file_exceptions.csv", EXCEPTIONS)
     if not path.is_file():
         return {}
     df = pd.read_csv(path, dtype=str, keep_default_na=False)
     if (df["reason"].str.strip() == "").any():
         raise ValueError(f"{path}: every exception needs a reason")
     return {date.fromisoformat(r.file_date): r.written_as for r in df.itertuples(index=False)}
+
+
+def read_row_exceptions(path: Path | None = None) -> dict:
+    """{file date: {index name: reason}}: rows of NSE's daily file known to be wrong (e.g. a
+    zero close for a series NSE did not compute that day), excluded by name so the rest of
+    the file can be validated and used. Every row needs a reason."""
+    path = path or reference_path("index_row_exceptions.csv", ROW_EXCEPTIONS)
+    if not path.is_file():
+        return {}
+    df = pd.read_csv(path, dtype=str, keep_default_na=False)
+    if (df["reason"].str.strip() == "").any():
+        raise ValueError(f"{path}: every exception needs a reason")
+    out: dict = {}
+    for r in df.itertuples(index=False):
+        out.setdefault(date.fromisoformat(r.file_date), {})[r.index_name.strip()] = r.reason
+    return out
 
 
 def _parse_dmy(v: str) -> date:
@@ -69,10 +87,13 @@ def fetch(client: PoliteClient, raw_dir: Path, d: date) -> Path | None:
     return dest
 
 
-def read(path: Path, expected: date | None = None, written_as: str | None = None) -> pd.DataFrame:
+def read(path: Path, expected: date | None = None, written_as: str | None = None,
+         drop_rows: dict | None = None) -> pd.DataFrame:
     """Read one file. ``written_as``: the date string NSE is known to have written in this file
     instead of ``expected`` (reference/index_file_exceptions.csv); only that exact string is
-    accepted in place of the expected date."""
+    accepted in place of the expected date. ``drop_rows``: {index name: reason} of rows listed
+    in reference/index_row_exceptions.csv; each must be present, and is excluded and listed in
+    ``df.attrs["rejected_rows"]`` before the file is validated."""
     text = path.read_bytes().decode("utf-8-sig", errors="strict")
     df = pd.read_csv(io.StringIO(text), dtype=str, keep_default_na=False)
     missing = set(COLUMNS) - set(df.columns)
@@ -80,6 +101,13 @@ def read(path: Path, expected: date | None = None, written_as: str | None = None
         raise IndexFileError(f"{path}: missing columns {sorted(missing)}")
     df = df[list(COLUMNS)].rename(columns=COLUMNS)
     df["index_name"] = df["index_name"].str.strip()
+    dropped = []
+    for name, reason in (drop_rows or {}).items():
+        hit = df["index_name"] == name
+        if not hit.any():
+            raise IndexFileError(f"{path}: listed row exception {name!r} is not in the file")
+        df = df[~hit]
+        dropped.append(f"{name}: excluded ({reason})")
     written = df["trade_date"].str.strip()
     if written_as is not None:
         if expected is None or set(written) != {written_as}:
@@ -103,7 +131,7 @@ def read(path: Path, expected: date | None = None, written_as: str | None = None
     has = df[["open", "high", "low"]].notna().all(axis=1)
     bad = has & ((df["high"] < df[["open", "close", "low"]].max(axis=1) - 1e-6)
                  | (df["low"] > df[["open", "close", "high"]].min(axis=1) + 1e-6))
-    rejected = [f"{n}: inconsistent OHLC" for n in df.loc[bad, "index_name"]]
+    rejected = dropped + [f"{n}: inconsistent OHLC" for n in df.loc[bad, "index_name"]]
     df = df[~bad].reset_index(drop=True)
     df.attrs["rejected_rows"] = rejected
     return df
@@ -111,7 +139,7 @@ def read(path: Path, expected: date | None = None, written_as: str | None = None
 
 def read_change_exceptions(path: Path | None = None) -> dict:
     """{(index name, date): reason} for published points-change fields known to be wrong."""
-    path = path or CHANGE_EXCEPTIONS
+    path = path or reference_path("index_points_change_exceptions.csv", CHANGE_EXCEPTIONS)
     if not path.is_file():
         return {}
     df = pd.read_csv(path, dtype=str, keep_default_na=False)

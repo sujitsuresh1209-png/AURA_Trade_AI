@@ -162,7 +162,13 @@ def parse_csv(raw: bytes | str) -> pd.DataFrame:
         out["trade_date"] = pd.to_datetime(out["trade_date"].str.strip(), format="%Y-%m-%d")
     else:
         out = df[list(_LEGACY_MAP)].rename(columns=_LEGACY_MAP)
-        out["trade_date"] = pd.to_datetime(out["trade_date"].str.strip(), format="%d-%b-%Y")
+        stamps = out["trade_date"].str.strip()
+        # NSE writes TIMESTAMP as 02-JAN-2019; at least one archived file (cm13JUL2020) uses a
+        # two-digit year (13-Jul-20). Only an exact DD-Mon-YY on every row takes that path.
+        if len(stamps) and stamps.str.fullmatch(r"\d{2}-[A-Za-z]{3}-\d{2}").all():
+            out["trade_date"] = pd.to_datetime(stamps, format="%d-%b-%y")
+        else:
+            out["trade_date"] = pd.to_datetime(stamps, format="%d-%b-%Y")
 
     for col in ("symbol", "series", "isin"):
         out[col] = out[col].str.strip()

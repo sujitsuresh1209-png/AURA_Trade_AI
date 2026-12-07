@@ -81,6 +81,9 @@ def load_backtest_data(
     Raises the gate's error (MembershipError, PriceCoverageError, PriceDiscontinuityError
     or UnverifiedAdjustmentError) if the range is not accepted; nothing is returned then.
     """
+    from aura.sealed import guard_price_access
+
+    guard_price_access(conn, start, end)  # sealed holdouts: refused without an approved protocol
     if adjust not in BACKTEST_ADJUST_MODES:
         raise ValueError(f"backtests need adjusted prices: adjust must be one of {BACKTEST_ADJUST_MODES}")
     periods = check_universe(conn, index_name, start, end, expected_size, exceptions_path, adjust)
