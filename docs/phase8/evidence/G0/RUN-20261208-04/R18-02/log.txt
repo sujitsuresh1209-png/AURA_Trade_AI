@@ -1,0 +1,8 @@
+R18-02: approval recorded verbatim with date; nothing else changed in the register's decision rows
+  [OK ] exactly one recorded row 'D25-DC1 precedence', dated 2026-12-08 (date of your message)
+  [OK ] your approval text recorded verbatim (line breaks removed)
+  [OK ] row states it is not yet in a D23/I14 approval record
+  [OK ] all 18 earlier recorded rows unchanged; one row added
+  [OK ] same 32 status rows
+  [OK ] 31 of 31 status rows other than D25 byte-identical to Revision 17
+  [OK ] D25 row = Revision 17 row + one declared sentence (decisions, exclusions, X/Y, BE preserved)

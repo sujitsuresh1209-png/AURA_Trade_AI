@@ -1,0 +1,14 @@
++ git rev-parse HEAD
+ef8d87d0c4c059590bb7dc66cad21d99e5149c23
++ git diff --exit-code ef8d87d0c4c059590bb7dc66cad21d99e5149c23 -- src/aura/backtesting src/aura/strategies src/aura/costs
++ d=0
+++ git status --porcelain --untracked-files=all -- src/aura/backtesting src/aura/strategies src/aura/costs
+++ grep -v __pycache__
++ u=
++ echo 'untracked_or_modified=[]'
+untracked_or_modified=[]
++ git ls-files -s src/aura/backtesting src/aura/strategies src/aura/costs
++ sha256sum
+04178f191520b8ca5e21be35331fbe208822c0b2151826814eb6a43a5be3dbff  -
++ '[' 0 -eq 0 ']'
++ '[' -z '' ']'

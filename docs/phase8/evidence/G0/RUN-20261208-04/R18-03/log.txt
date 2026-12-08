@@ -1,0 +1,10 @@
+R18-03: D25-DC1 marked user-approved; step wording unchanged; one order everywhere
+  [OK ] the five step lines in 18.1 are byte-identical to Revision 17
+  [OK ] 18.1 step order = approved order
+  [OK ] 18.1 precedence marked approved
+  [OK ] 18.1 conflict rule marked approved (your words)
+  [OK ] identifier mapping not over-claimed as approved
+  [OK ] every arrow-joined class sequence (3 found) follows the approved order
+  [OK ] design: reference updated (includes the approved D25-DC1 precedence…)
+  [OK ] design: reference updated (that precedence order and its conflict rule a…)
+  [OK ] I15: reference updated (MISSING_DATA, first match wins, and the confl…)

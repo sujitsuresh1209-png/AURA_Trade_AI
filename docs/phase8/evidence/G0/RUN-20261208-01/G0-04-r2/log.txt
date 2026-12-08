@@ -1,0 +1,22 @@
+G0-04: all 13 D18 parameters unapproved and inactive; no PRODUCTION profile
+  [OK ] design: block states 'Every item is proposed, NOT APPROVED and INACTIVE.'
+  [OK ] register: block states 'Every item is proposed, NOT APPROVED and INACTIVE.'
+  [OK ] register D18 status row -- **NOT APPROVED; INACTIVE.** No PRODUCTION profile exists (design 18.5, 20.3)
+  [OK ] D18 'p = 1%' never stated as approved
+  [OK ] D18 'd = 10%' never stated as approved
+  [OK ] D18 'κ = 25%' never stated as approved
+  [OK ] D18 '5-session classification-snapshot staleness' never stated as approved
+  [OK ] D18 'λ = 4%' never stated as approved
+  [OK ] D18 'θ = 15%' never stated as approved
+  [OK ] D18 'θ_recover = θ − 5 pp' never stated as approved
+  [OK ] D18 '06:30 IST' never stated as approved
+  [OK ] D18 '1 s clock offset' never stated as approved
+  [OK ] D18 '50% bhavcopy row-count' never stated as approved
+  [OK ] D18 'X = 3' never stated as approved
+  [OK ] D18 'Y = 5' never stated as approved
+  [OK ] D18 '30-day dividend alert' never stated as approved
+  [info] tracked file matching name pattern: reference/costs/broker_profiles.csv -> not a risk/run profile (no PRODUCTION/REHEARSAL/D18 tokens)
+  [OK ] reference/costs/broker_profiles.csv is not a PRODUCTION/risk profile
+  [OK ] no untracked profile/production files
+  [OK ] src/aura/forward does not exist (no implementation)
+  [OK ] no 'PRODUCTION' token in src/, experiments/, pyproject.toml, .github/

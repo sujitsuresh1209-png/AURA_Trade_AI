@@ -1,0 +1,24 @@
+{
+  "test_id": "G2-CI-01",
+  "command": [
+    "bash",
+    "-c",
+    "set -x; gh api \"repos/sujitsuresh1209-png/AURA_Trade_AI/commits/ef8d87d0c4c059590bb7dc66cad21d99e5149c23/check-runs\" --jq \".total_count, (.check_runs[] | [.name,.status,.conclusion,.started_at,.completed_at,.html_url] | @tsv)\"; gh api \"repos/sujitsuresh1209-png/AURA_Trade_AI/actions/runs?head_sha=ef8d87d0c4c059590bb7dc66cad21d99e5149c23&per_page=20\" --jq \".total_count, (.workflow_runs[] | [.id,.name,.event,.head_branch,.status,.conclusion,.created_at,.html_url] | @tsv)\""
+  ],
+  "cwd": ".",
+  "env_overrides": {},
+  "aura_env_present": [],
+  "sealed_url_set": false,
+  "commit": "ef8d87d0c4c059590bb7dc66cad21d99e5149c23",
+  "working_tree_status_before": [
+    "?? docs/PHASE8A_DECISION_REGISTER.md",
+    "?? docs/PHASE8A_PREIMPLEMENTATION_DESIGN.md",
+    "?? docs/phase8/"
+  ],
+  "runner_python": "3.13.18 (main, Oct 26 2026, 14:08:19) [Clang 23.1.3 ]",
+  "platform": "Linux-6.18.44-fc-v1362-x86_64-with-glibc2.39",
+  "start_utc": "2026-12-08T04:42:52.931294+00:00",
+  "end_utc": "2026-12-08T04:42:54.084139+00:00",
+  "duration_s": 1.2,
+  "exit_code": 0
+}

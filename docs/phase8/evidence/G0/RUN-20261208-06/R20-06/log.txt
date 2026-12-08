@@ -1,0 +1,2 @@
+R20-06: every earlier evidence checksum still verifies
+  [OK ] 77 SHA256SUMS files (RUN-01 G0 and G2, RUN-02 to RUN-05) verify; 0 failures

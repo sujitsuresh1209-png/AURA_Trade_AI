@@ -1,0 +1,23 @@
+--- docs/phase8/evidence/G0/RUN-20261208-06/pre_edit/docs/phase8/TEST_EVIDENCE_REGISTER.md	2026-12-08 07:17:35.032702516 +0000
++++ docs/phase8/TEST_EVIDENCE_REGISTER.md	2026-12-08 07:17:35.107775842 +0000
+@@ -176,7 +176,7 @@
+ **Inputs preserved in the run folder:**
+ - `pre_edit/docs/` holds the Revision 16 copies:
+   - design `1bc0f6c9…3f7`;
+-  - register `14aa1144…f6a`;
++  - register `14aa1144…b27a`;
+   - I14 `3bfed117…1a8`;
+   - I15 `e7298eae…9e4`;
+   - this register before this section, `7a7226a6…44d`.
+@@ -278,7 +278,7 @@
+   - register `62288778…32df`;
+   - I14 `04cabf20…690b`;
+   - I15 `9c129b73…2524`;
+-  - this register before this section, `ead2e5a3…25ef`.
++  - this register before this section, `ead2e5a3…458d`.
+ - `scripts/r19_audit.py` (`5931ee93babf96c958011df79cac1d92f392df2ba201207c5f2d73292af40060`) holds the focused audits R19-01 to R19-06, adapted from `r18_audit.py`.
+ - `DOC-DIFF/log.txt` holds the exact unified diff (log SHA-256 `fd490957554f381e09d5e1dea8841699f62c313b22b7af44648fd2c9b392884b`).
+ 
+== sha256
+4539eab5fb3e845f57a4037044131ba85ecc4e51d0df865c6c9d69da2610e887  docs/phase8/evidence/G0/RUN-20261208-06/pre_edit/docs/phase8/TEST_EVIDENCE_REGISTER.md
+a1710582f607c8e1a5b10949e4f69cc51ee24a9ba8ababfa40f4759c9b97a175  docs/phase8/TEST_EVIDENCE_REGISTER.md

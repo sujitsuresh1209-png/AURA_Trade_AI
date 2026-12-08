@@ -1,0 +1,7 @@
+R18-06: repository scope - documentation only
+  [OK ] HEAD unchanged (no commit) -- ef8d87d0c4c059590bb7dc66cad21d99e5149c23
+  [OK ] git diff HEAD empty: no source, test, config, CI, model or dataset change
+  [OK ] all 186 working-tree entries are untracked files under docs/
+  [OK ] nothing staged
+  [OK ] AURA_SEALED_DATABASE_URL unset
+  [OK ] no forward-engine package

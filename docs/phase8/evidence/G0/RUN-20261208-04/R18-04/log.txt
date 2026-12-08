@@ -1,0 +1,25 @@
+R18-04: preserved items (X/Y, BE, BE-close question, D21, D24, D5/D26, D29, D23/I14)
+  [OK ] D18 block (incl. X = 3, Y = 5) byte-identical in both documents
+  [OK ] design ### 3.3 byte-identical to Revision 17
+  [OK ] design ### 17.3 byte-identical to Revision 17
+  [OK ] design ### 17.7 byte-identical to Revision 17
+  [OK ] design ### 26.2 byte-identical to Revision 17
+  [OK ] design ### 26.3 byte-identical to Revision 17
+  [OK ] design ### 29.2 byte-identical to Revision 17
+  [OK ] design ### 29.3 byte-identical to Revision 17
+  [OK ] design ### 30.4 byte-identical to Revision 17
+  [OK ] design ### 30.5 byte-identical to Revision 17
+  [OK ] register D5 row byte-identical
+  [OK ] register D26 row byte-identical
+  [OK ] register D21 row byte-identical
+  [OK ] register D21-RC row byte-identical
+  [OK ] register D24 row byte-identical
+  [OK ] register D29 row byte-identical
+  [OK ] register D18 row byte-identical
+  [OK ] register D23 row byte-identical
+  [OK ] register CA-X row byte-identical
+  [OK ] no added line presents BE-series exits as approved
+  [OK ] BE-close question stated open
+  [OK ] every added line naming X = 3 / Y = 5 says unapproved
+  [OK ] all 8 added lines naming D23/I14 say it is pending / not yet entered
+  [OK ] no added line infers G1, implementation, PRODUCTION, broker or paper-trading authority

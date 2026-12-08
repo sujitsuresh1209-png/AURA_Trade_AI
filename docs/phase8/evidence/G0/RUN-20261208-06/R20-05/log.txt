@@ -1,0 +1,8 @@
+R20-05: no other file changed; repository scope
+  [OK ] of 273 pre-existing files under docs/, only the evidence register differs -- docs/phase8/TEST_EVIDENCE_REGISTER.md
+  [OK ] ignored Python cache file untouched (mtime and size unchanged)
+    [info] new evidence folder RUN-20261208-06 holds 22 files
+  [OK ] HEAD unchanged (no commit)
+  [OK ] no tracked change, nothing staged: no source, test, config, CI, model or dataset change
+  [OK ] all 281 working-tree entries are untracked files under docs/
+  [OK ] sealed database URL unset

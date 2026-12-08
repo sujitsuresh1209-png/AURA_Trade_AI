@@ -1,0 +1,3 @@
+R18-05: stale references - precedence still described as proposed, pending or awaiting review
+  [info] verbatim 'Recorded user decisions' rows are excluded (history, quoted as written)
+Stale precedence references: 0

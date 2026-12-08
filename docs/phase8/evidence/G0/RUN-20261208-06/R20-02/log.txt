@@ -1,0 +1,10 @@
+R20-02: corrected abbreviations match their full hashes and actual files
+    14aa11440faa66c78ee75a7fd88b9fe14a6c25971239b347e4da9c6f0af3b27a  docs/phase8/evidence/G0/RUN-20261208-03/pre_edit/docs/PHASE8A_DECISION_REGISTER.md
+  [OK ] 14aa1144…b27a = SHA-256 of the RUN-20261208-03 pre-edit register (Revision 16)
+  [OK ] same full hash recorded in RUN-20261208-03 G0-12 log
+  [OK ] line 179 sits in the RUN-20261208-03 section describing that pre-edit copy
+    ead2e5a33cb16b72c58e176d7df62477dc9fb094152c6c949484ce681e8f458d  docs/phase8/evidence/G0/RUN-20261208-05/pre_edit/docs/phase8/TEST_EVIDENCE_REGISTER.md
+  [OK ] ead2e5a3…458d = SHA-256 of the RUN-20261208-05 pre-edit evidence register
+  [OK ] equals the full hash reported when RUN-20261208-04's section was appended
+  [OK ] line 281 sits in the RUN-20261208-05 section
+  [OK ] neither incorrect abbreviation remains

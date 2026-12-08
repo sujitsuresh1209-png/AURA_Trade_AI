@@ -1,0 +1,3 @@
+G0-03 (v4): superseded rules still presented as active
+  [info] 20 line contents carried forward as reviewed (G0-03-review.md)
+Unmarked active hits: 0

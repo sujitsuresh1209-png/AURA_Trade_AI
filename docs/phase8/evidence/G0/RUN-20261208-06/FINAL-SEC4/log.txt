@@ -1,0 +1,45 @@
+SECTION 4: critical restrictions
+  [OK ] D18 block identical in design and register, and unchanged since Revision 15 -- 34595bb8d22019b4
+  [OK ] 13 D18 items, all 'proposed, NOT APPROVED and INACTIVE'
+  [OK ] X = 3 (item 11) and Y = 5 (item 12) inside that block
+  [OK ] register D18 row unchanged since Revision 15 (NOT APPROVED; INACTIVE)
+  [OK ] no active line states any D18 value approved or active
+  [OK ] BE-series exits never presented as approved (31 BE lines checked)
+  [OK ] register: D25-BE still PROPOSED/unapproved
+  [OK ] 30.4 BE-close question stated open, no rule chosen
+  [OK ] sections 31 and 32 keep it open
+  [OK ] 30.5 lists it as pending your decision
+  [OK ] design ### 17.7 (D21) byte-identical since Revision 16
+  [OK ] design ### 29.3 (D21) byte-identical since Revision 16
+  [OK ] register D21 row byte-identical since Revision 16
+  [OK ] register D21-RC row byte-identical since Revision 16
+  [OK ] register CA-X row byte-identical since Revision 16
+  [OK ] integrity override and single wording present
+  [OK ] D25 adds no kill-switch exception
+  [OK ] design 17.3 (D24) identical to Revision 16 apart from Revision 17 annotations
+  [OK ] 17.3 still contains: Timely announcement
+  [OK ] 17.3 still contains: Late announcement before the effective date
+  [OK ] 17.3 still contains: Discovery after the effective date
+  [OK ] 17.3 still contains: Failed exit
+  [OK ] 17.3 still contains: Genesis seeding
+  [OK ] 17.3 still contains: Missing constituent file
+  [OK ] design 29.2 (leaver rules, K = 5 exemption, no-bypass list) identical to Revision 16 apart from one annotation
+  [OK ] register D24 row identical to Revision 16 apart from Revision 17 annotations
+  [OK ] design 3.3 (order lifecycle, K = 5 and exemptions) byte-identical since Revision 16
+  [OK ] register D5 row byte-identical since Revision 16
+  [OK ] register D26 row byte-identical since Revision 16
+  [OK ] D5 row keeps K = 5 and the leaver exemption
+  [OK ] design ### 26.2 (D29) byte-identical since Revision 15
+  [OK ] design ### 26.3 (D29) byte-identical since Revision 15
+  [OK ] register D29 row byte-identical since Revision 15
+  [OK ] no-substitute-price rule present
+  [info] 619 lines added since Revision 15 scanned for granted authority
+   CHECK: - **L3** = the production activation mechanism: a PRODUCTION profile whose every value matches an APPROVED D23
+   CHECK: | D6 | DESIGN APPROVED (2026-12-07; unchanged) | Implementation and permanent repository tests (T-D6-ORDER, TB
+  [GAP] no added line grants G1, implementation, PRODUCTION, broker, real-money or paper-trading authority
+  [OK ] no forward-engine package exists
+  [OK ] no PRODUCTION token in src/, experiments/, pyproject.toml, .github/
+  [OK ] no PRODUCTION/risk profile file
+  [OK ] sealed database URL unset in this audit
+
+SECTION 4 gaps: 1

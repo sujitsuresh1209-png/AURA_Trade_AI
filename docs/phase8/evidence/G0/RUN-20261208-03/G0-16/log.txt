@@ -1,0 +1,3 @@
+G0-16 (new): no active statement that D25 (core) is still pending
+  [history] register:135 (history block: **Revision 5 changes** (detail)
+Active stale D25-pending statements: 0

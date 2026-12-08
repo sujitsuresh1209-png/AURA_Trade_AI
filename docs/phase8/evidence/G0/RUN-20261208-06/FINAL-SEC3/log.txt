@@ -1,0 +1,60 @@
+SECTION 3: approval records
+  [OK ] D25 status: APPROVED core, dated 2026-12-08
+  [OK ] D25 row states: the five classes
+  [OK ] D25 row states: no retrospective reclassification
+  [OK ] D25 row states: n_gap, n_excused, n_prelist and n_stale
+  [OK ] D25 row states: n_gap ≥ X → VOID
+  [OK ] D25 row states: n_excused + n_prelist ≥ Y → incident and validity review, never automatic VOID
+  [OK ] D25 row states: n_stale has no session-validity effect
+  [OK ] D25 row states: EQ full-exit evidence process
+  [OK ] D25 row states: **Not approved:** X = 3 and Y = 5 (D18 parameters, unapproved and inactive)
+  [OK ] D25 row states: BE-series exits (D25-BE: PROPOSED; TB5 evidence and your separate approval neede
+  [OK ] D25 row states: K = 5 exemption
+  [OK ] D25 row states: never discards it
+  [OK ] D25 row states: the D21 integrity override
+  [OK ] D25 row states: D25 creates no kill-switch exception
+  [OK ] D25 row states: Until Revision 16: PENDING USER APPROVAL
+  [OK ] D25 row states: **Revision 18:** the D25-DC1 evidence precedence order and conflict rule are app
+  [OK ] D25 row states: **Revision 19:** the conflict split (mapping conflict → TRANSITION_UNRESOLVED; a
+  [OK ] D25 core: one recorded row, approval sentence + scope 1-10 verbatim (vs your message)
+  [OK ] precedence: one row, verbatim (vs your message), marked not yet in D23/I14
+  [OK ] design 18.1 lists the five steps in the approved order, first match wins -- [('1', 'TRANSITION_RESOLVED'), ('2', 'PRE_LISTING'), ('3', 'SUSPENDED'), ('4', 'TRANSITION_UNRESOLVED'), ('5', 'MISSING_DATA')]
+  [OK ] 18.1: first matching step decides the class
+  [OK ] 18.1 marks the order approved (register only, not D23/I14)
+  [OK ] conflict split: one row, verbatim (vs your message), marked not yet in D23/I14
+  [OK ] 18.1 rule text: mapping conflict → TRANSITION_UNRESOLVED, other → MISSING_DATA, n_gap, incident
+  [OK ] section 32 table matches the split
+  [OK ] no contradictory statement of the split anywhere
+  [OK ] all 4 arrow-listed orders follow the approved order
+  -- register record vs immutable D23/I14 chain
+  [OK ] D23 status still pending -- PENDING USER APPROVAL (fully specified, 17.2). Your own sign
+  [OK ] I14: no approval record, signature or identifier exists yet
+  [OK ] I14 D23-dependent elements still PENDING
+  [OK ] register Revision 17 block: no record/identifier/signature created
+  [OK ] no line claims an approval is already in the immutable chain
+  -- status changes since Revision 15 (no upgrade beyond your approvals)
+  [info] rows changed since Revision 15: CA-X, D21, D21-RC, D24, D25, D26, D27, D4, D5, D7, D8
+  [OK ] only rows you approved (Rev16 list, D25) or the two new pending rows changed
+  [OK ] D1 row byte-identical to Revision 15 (status not upgraded)
+  [OK ] D6 row byte-identical to Revision 15 (status not upgraded)
+  [OK ] D9 row byte-identical to Revision 15 (status not upgraded)
+  [OK ] D10 row byte-identical to Revision 15 (status not upgraded)
+  [OK ] D11 row byte-identical to Revision 15 (status not upgraded)
+  [OK ] D13 row byte-identical to Revision 15 (status not upgraded)
+  [OK ] D17 row byte-identical to Revision 15 (status not upgraded)
+  [OK ] D29 row byte-identical to Revision 15 (status not upgraded)
+  [OK ] D3 row byte-identical to Revision 15 (status not upgraded)
+  [OK ] D18 row byte-identical to Revision 15 (status not upgraded)
+  [OK ] D22 row byte-identical to Revision 15 (status not upgraded)
+  [OK ] D23 row byte-identical to Revision 15 (status not upgraded)
+  [OK ] D14 row byte-identical to Revision 15 (status not upgraded)
+  [OK ] D16 row byte-identical to Revision 15 (status not upgraded)
+  [OK ] D19 row byte-identical to Revision 15 (status not upgraded)
+  [OK ] D20 row byte-identical to Revision 15 (status not upgraded)
+  [OK ] D28 row byte-identical to Revision 15 (status not upgraded)
+  [OK ] D2 row byte-identical to Revision 15 (status not upgraded)
+  [OK ] D12 row byte-identical to Revision 15 (status not upgraded)
+  [OK ] CA-X still PENDING USER APPROVAL
+  [OK ] D21-RC still PENDING USER APPROVAL
+
+SECTION 3 gaps: 0

@@ -1,0 +1,12 @@
+R20-04: evidence-register history preserved
+  [OK ] reverting the two strings gives the pre-edit register byte for byte
+  [OK ] pre-edit register still has the RUN-03 starting register as a byte-prefix (append-only history)
+  [OK ] pre-edit register still has the RUN-04 starting register as a byte-prefix (append-only history)
+  [OK ] pre-edit register still has the RUN-05 starting register as a byte-prefix (append-only history)
+  [OK ] line 179 lies after the RUN-03 starting register (it was written by that run, not earlier history)
+  [OK ] line 281 lies after the RUN-05 starting register (it was written by that run, not earlier history)
+  [OK ] section kept: ## G0: read-only audits
+  [OK ] section kept: ## G2: baseline repository tests
+  [OK ] section kept: ## RUN-20261208-03
+  [OK ] section kept: ## RUN-20261208-04
+  [OK ] section kept: ## RUN-20261208-05

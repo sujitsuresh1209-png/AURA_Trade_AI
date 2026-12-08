@@ -1,0 +1,101 @@
+G0-01 (v4): approvals recorded with scope (now incl. D25); all other statuses unchanged vs Revision 16 register
+  [OK ] D4: status begins '**APPROVED**' -- **APPROVED** (2026-12-07; your text recorded below). Scope: ex-date receivable, cash at the close of the evide
+  [OK ] D4: row states 'D28'
+  [OK ] D4: row states 'manual dividend-filing'
+  [OK ] D4: earlier status preserved in the row
+  [OK ] D5: status begins '**APPROVED**' -- **APPROVED** (2026-12-07, with D26), including **K = 5**. **Clarification (your decision, 2026-12-08):** the K
+  [OK ] D5: row states 'K = 5'
+  [OK ] D5: row states 'index-leaver exits'
+  [OK ] D5: row states 'No other safety, integrity, membership, price-evidence or execution constraint is bypassed'
+  [OK ] D5: earlier status preserved in the row
+  [OK ] D26: status begins '**APPROVED**' -- **APPROVED** (2026-12-07, with D5). *(Until Revision 15: PENDING USER APPROVAL.)*
+  [OK ] D26: earlier status preserved in the row
+  [OK ] D7: status begins '**APPROVED**' -- **APPROVED** (2026-12-07). *(Until Revision 15: PENDING USER APPROVAL.)*
+  [OK ] D7: earlier status preserved in the row
+  [OK ] D8: status begins '**APPROVED**' -- **APPROVED** (2026-12-07): the C1–C5 specifications, their mandatory status before the official start, and the
+  [OK ] D8: row states 'C1–C5'
+  [OK ] D8: row states 'L1/L2/L3'
+  [OK ] D8: row states 'activates no threshold'
+  [OK ] D8: row states 'does not approve or activate any D18 value'
+  [OK ] D8: earlier status preserved in the row
+  [OK ] D21: status begins '**APPROVED: option (b) with the integrity override**' -- **APPROVED: option (b) with the integrity override** (2026-12-08; design 17.7). The carve-out applies only und
+  [OK ] D21: row states 'non-VOID'
+  [OK ] D21: row states 'Does not approve CA-X'
+  [OK ] D21: earlier status preserved in the row
+  [OK ] D24: status begins '**APPROVED**' -- **APPROVED** (2026-12-08; design 17.3 as clarified in Revision 16). Scope: - universe at decision T = members 
+  [OK ] D24: row states 'T+1'
+  [OK ] D24: row states 'missing constituent file → VOID'
+  [OK ] D24: row states 'six clarifications'
+  [OK ] D24: row states 'genesis seeding'
+  [OK ] D24: row states 'leaver-exit rules 1–4'
+  [OK ] D24: row states 'K = 5 exemption'
+  [OK ] D24: earlier status preserved in the row
+  [OK ] D27: status begins '**APPROVED**' -- **APPROVED** (2026-12-07): floor to whole shares; the residue recorded as unrecognised fractional entitlement.
+  [OK ] D27: earlier status preserved in the row
+  [OK ] D21-RC: status begins '**PENDING USER APPROVAL.**' -- **PENDING USER APPROVAL.** No entries proposed or approved. Until approved the list is empty, so every manual 
+  [OK ] D21-RC: row states 'No entries proposed or approved'
+  [OK ] CA-X: status begins '**PENDING USER APPROVAL.**' -- **PENDING USER APPROVAL.** Separate from D21. Parts already covered elsewhere: the K = 5 exemption (D5, approv
+  [OK ] CA-X: row states 'Separate from D21'
+  [OK ] D25: status begins '**APPROVED: core D25, with the stated exclusions and clarifications**' -- **APPROVED: core D25, with the stated exclusions and clarifications** (2026-12-08; design 18.1, 19.1, 30). **A
+  [OK ] D25: row states 'the five classes'
+  [OK ] D25: row states 'no retrospective reclassification'
+  [OK ] D25: row states 'n_gap, n_excused, n_prelist and n_stale'
+  [OK ] D25: row states 'n_gap ≥ X → VOID'
+  [OK ] D25: row states 'n_excused + n_prelist ≥ Y → incident and validity review, never automatic VOID'
+  [OK ] D25: row states 'n_stale has no session-validity effect'
+  [OK ] D25: row states 'EQ full-exit evidence process'
+  [OK ] D25: row states 'X = 3 and Y = 5 (D18 parameters, unapproved and inactive)'
+  [OK ] D25: row states 'BE-series exits (D25-BE: PROPOSED; TB5 evidence and your separate approval needed)'
+  [OK ] D25: row states 'K = 5 exemption'
+  [OK ] D25: row states 'never discards it'
+  [OK ] D25: row states 'the D21 integrity override'
+  [OK ] D25: row states 'D25 creates no kill-switch exception'
+  [OK ] D25: row states 'Until Revision 16: PENDING USER APPROVAL'
+  [OK ] verbatim record row 'D4, D5, D26, D7, D27, D8'
+  [OK ] verbatim record row 'D21'
+  [OK ] verbatim record row 'D24'
+  [OK ] verbatim record row 'D24 leaver exits'
+  [OK ] verbatim record row 'D5 / D24'
+  [OK ] leaver rules recorded verbatim (rule 1 wording of 2026-12-08)
+  [OK ] exactly one D25 recorded row, dated 2026-12-08 (date of your message)
+  [OK ] D25 approval sentence recorded verbatim
+  [OK ] D25 recorded decision label
+  [OK ] D25 scope items 1-10 recorded verbatim (whitespace/bullets normalised)
+  [OK ] D25-DC1..DC6 authorisation row: DC texts verbatim; marked not a decision, not G1
+  [info] pre-edit register sha256 14aa11440faa66c78ee75a7fd88b9fe14a6c25971239b347e4da9c6f0af3b27a
+  [info] 32 status rows in the Revision 16 register; 32 now
+  [OK ] same set of status rows (none added or removed)
+  [OK ] T0: status row byte-identical to Revision 16
+  [OK ] D1: status row byte-identical to Revision 16
+  [OK ] D2: status row byte-identical to Revision 16
+  [OK ] D3: status row byte-identical to Revision 16
+  [OK ] D4: status row byte-identical to Revision 16
+  [OK ] D5: status row byte-identical to Revision 16
+  [OK ] D6: status row byte-identical to Revision 16
+  [OK ] D7: status row byte-identical to Revision 16
+  [OK ] D9: status row byte-identical to Revision 16
+  [OK ] D10: status row byte-identical to Revision 16
+  [OK ] D11: status row byte-identical to Revision 16
+  [OK ] D12: status row byte-identical to Revision 16
+  [OK ] D13: status row byte-identical to Revision 16
+  [OK ] D14: status row byte-identical to Revision 16
+  [OK ] D15: status row byte-identical to Revision 16
+  [OK ] D16: status row byte-identical to Revision 16
+  [OK ] D17: status row byte-identical to Revision 16
+  [OK ] D18: status row byte-identical to Revision 16
+  [OK ] D19: status row byte-identical to Revision 16
+  [OK ] D20: status row byte-identical to Revision 16
+  [OK ] D21: status row byte-identical to Revision 16
+  [OK ] D21-RC: status row byte-identical to Revision 16
+  [OK ] D22: status row byte-identical to Revision 16
+  [OK ] D23: status row byte-identical to Revision 16
+  [OK ] D26: status row byte-identical to Revision 16
+  [OK ] D27: status row byte-identical to Revision 16
+  [OK ] D28: status row byte-identical to Revision 16
+  [OK ] CA-X: status row byte-identical to Revision 16
+  [OK ] D29: status row byte-identical to Revision 16
+  [OK ] D8: identical to Revision 16 apart from the declared Revision 17 annotation
+  [OK ] D24: identical to Revision 16 apart from the declared Revision 17 annotation
+  [OK ] all 16 pre-existing recorded-decision rows preserved unchanged
+
+G0-01 gaps: 0

@@ -1,0 +1,97 @@
+AURA Trade AI — Record D25 Approval and Complete Documentation Corrections
+Authorisation
+The user has explicitly approved:
+"D25 — APPROVE CORE D25 with the stated exclusions and clarifications."
+You are authorised to:
+
+* Record this exact approval in the Phase 8A decision register.
+* Update the pre-implementation design and relevant decision/evidence records to reflect the approved D25 decision.
+* Make the six D25 documentation clarifications identified in the D25 decision review.
+* Run read-only documentation consistency audits.
+
+You are NOT authorised to:
+
+* Modify source code, tests, configuration, CI, models or datasets.
+* Implement any Phase 8 task.
+* Change or activate D18 thresholds.
+* Approve BE-series exits.
+* Create a PRODUCTION profile.
+* Start paper trading or connect a broker.
+* Commit, push, merge or delete files.
+* Treat this authorisation as G1 implementation approval.
+
+1. Record the exact D25 decision
+Record D25 as APPROVED, with the exact scope:
+
+1. Five classes:
+   * TRANSITION_RESOLVED
+   * TRANSITION_UNRESOLVED
+   * PRE_LISTING
+   * SUSPENDED
+   * MISSING_DATA
+2. Mechanical, evidence-based classification using information published by T's cut-off. Evidence must be hashed and stored. No retrospective reclassification to rescue a session.
+3. Four counts:
+   * n_gap
+   * n_excused
+   * n_prelist
+   * n_stale
+4. Approved trigger forms:
+   * n_gap ≥ X causes VOID.
+   * n_excused + n_prelist ≥ Y causes an incident and validity review, not automatic VOID.
+   * n_stale has no session-validity effect.
+5. X=3 and Y=5 remain unapproved D18 parameters. Do not activate or represent them as approved.
+6. EQ full-exit evidence process is approved. A full exit may be committed without T's close, but a fill requires valid T+1 official price, identifier mapping, opening-price and band evidence. No estimated, stale or substituted execution price.
+7. BE-series exits remain excluded. They are proposed and require TB5 evidence and separate user approval.
+8. Preserve D24 point-in-time membership and all approved D24 leaver-exit rules, including the K=5 expiry exemption.
+9. NOT_TRADABLE defers an outstanding D24 leaver exit; it does not discard it.
+10. Preserve D21 integrity override and all execution-evidence restrictions. D25 creates no kill-switch exception.
+
+2. Apply the six documentation clarifications
+DC1. Define classification evidence precedence and identifier mapping so one member cannot receive conflicting classes.
+DC2. Explicitly state that SUSPENDED remains excused only while valid official suspension evidence remains in force. If exchange files show the security has resumed trading but our price row is missing, classify it as MISSING_DATA.
+DC3. Reconcile D25's NOT_TRADABLE handling with D24 leaver exits. Preserve outstanding exit obligations and retries. Do not discard exits because a security is suspended or pre-listing. Do not invent a fill or bypass the applicable execution constraints.
+DC4. Make the EQ/BE distinction explicit. EQ exits are within the approved D25 scope. BE-series exits remain unapproved and blocked by TB5 and separate approval.
+DC5. Confirm that classifications and all four counts are immutable after T's cut-off. Preserve append-only session evidence.
+DC6. State explicitly that D25 cannot override D21 integrity restrictions, D29 price/band evidence requirements, D5 carry-over rules or D24 leaver-exit constraints.
+3. Cross-document consistency
+Check all relevant references, including:
+
+* Design sections 18.1 and 19.1.
+* D25 entry in the decision register.
+* D18 threshold references.
+* D24 membership and leaver-exit procedures.
+* D5 and D26 carry-over references.
+* D21 kill-switch references.
+* D29 execution evidence references.
+* TB5 evidence status and BE-series references.
+* D23/I14 approval-record dependencies.
+
+Do not silently alter any other decision or upgrade any pending, provisional or conditional status.
+4. Audit requirements
+After the documentation edits:
+
+* Show the exact diff.
+* Verify that no source, test, configuration, CI, model or dataset files changed.
+* Verify X and Y remain unapproved and inactive.
+* Verify BE-series remains unapproved.
+* Verify D21 integrity restrictions are preserved.
+* Verify D24 leaver-exit retries and the K=5 exemption are preserved.
+* Verify no implementation or paper-trading authorisation was inferred.
+* Run relevant read-only consistency checks and report each result.
+* Preserve pre-edit copies and audit evidence.
+* Report file hashes and the resulting document revision.
+
+Do not claim an audit passed unless you actually ran it.
+5. Final report
+Return:
+
+1. Files changed.
+2. Exact D25 approval wording recorded.
+3. Six clarifications and where each was documented.
+4. Diff summary.
+5. Audit results.
+6. Updated decision statuses.
+7. Remaining blockers and dependencies.
+8. Explicit confirmation that no implementation, commit, push, broker connection or paper-trading start occurred.
+
+Stop after the documentation-only work. Wait for further user instructions.

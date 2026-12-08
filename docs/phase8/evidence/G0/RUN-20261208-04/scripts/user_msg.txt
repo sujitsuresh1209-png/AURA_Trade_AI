@@ -1,0 +1,34 @@
+AURA Trade AI — Revision 18 authorisation: D25-DC1 documentation update only
+I explicitly approve Claude's proposed five-step D25 evidence precedence order exactly as written:
+
+1. `TRANSITION_RESOLVED`
+2. `PRE_LISTING`
+3. `SUSPENDED`
+4. `TRANSITION_UNRESOLVED`
+5. `MISSING_DATA`
+
+The first matching class wins. Conflicting evidence must fall into a class counted in `n_gap` and must create an incident.
+Your task: Make a documentation-only update to record this approval.
+Requirements:
+
+1. Record my exact approval wording and date in the decision register.
+2. Update D25-DC1 in the design document to mark the precedence order and conflict-handling rule as user-approved.
+3. Update any directly affected test-plan or procedure references so they consistently reflect the approved order.
+4. Preserve all existing D25 decisions, exclusions and clarifications.
+5. Preserve X=3 and Y=5 as unapproved, inactive D18 parameters.
+6. Keep BE-series exits unapproved and the BE-series close question open.
+7. Preserve D21 integrity restrictions, D24 leaver-exit obligations, D5/D26 K=5 rules and D29 execution-evidence restrictions.
+8. Keep D23/I14 approval-chain requirements pending. Do not claim this chat approval has already been entered into the immutable I14 chain.
+9. Produce a reproducible edit script, pre-edit copies, exact diff, hashes and focused audit logs.
+
+Strict scope restrictions:
+
+* Documentation only.
+* Do not modify source code, tests, configuration, CI, models, datasets or trading logic.
+* Do not implement any T-items.
+* Do not activate D18 parameters or create a PRODUCTION profile.
+* Do not initiate paper trading, connect a broker or use real money.
+* Do not commit, push, merge or delete anything.
+* Do not change any other pending decision or infer additional approval.
+
+After the update, report every changed file, exact hashes, audit results, any stale references, and explicit confirmation that no unauthorised scope was touched. Stop and wait for my review.

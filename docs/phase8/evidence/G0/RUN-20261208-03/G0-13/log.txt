@@ -1,0 +1,9 @@
+G0-13 (new): D5/D24 consistency checks (authorisation of 2026-12-08, section 7)
+  [OK ] 1 D5 and D24 do not contradict (no active line says leaver exits expire)
+  [OK ] 2 index-leaver exits explicitly exempt from K = 5 (register D5, design 17.3, 3.3)
+  [OK ] 3 corporate-action exits keep their exemption (CA-X, 3.3, D5)
+  [OK ] 4 failed index-leaver exits continue retrying
+  [OK ] 5 retry does not bypass integrity or execution constraints
+  [OK ] 6 D24 T+1 membership and leaver timing consistent (7.1, 17.3, 29.2)
+  [OK ] 7 test plan includes G2-MEM-09..12 (design 10)
+  [OK ] 8 test plan covers leaver exits continuing beyond K = 5 (G2-MEM-12)

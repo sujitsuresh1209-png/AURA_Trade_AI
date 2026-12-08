@@ -1,0 +1,6 @@
++ gh api repos/sujitsuresh1209-png/AURA_Trade_AI/commits/ef8d87d0c4c059590bb7dc66cad21d99e5149c23/check-runs --jq '.total_count, (.check_runs[] | [.name,.status,.conclusion,.started_at,.completed_at,.html_url] | @tsv)'
+1
+test	completed	success	2026-12-07T08:30:10Z	2026-12-07T08:32:24Z	https://github.com/sujitsuresh1209-png/AURA_Trade_AI/actions/runs/47780925445/job/146499436100
++ gh api 'repos/sujitsuresh1209-png/AURA_Trade_AI/actions/runs?head_sha=ef8d87d0c4c059590bb7dc66cad21d99e5149c23&per_page=20' --jq '.total_count, (.workflow_runs[] | [.id,.name,.event,.head_branch,.status,.conclusion,.created_at,.html_url] | @tsv)'
+1
+47780925445	tests	push	claude/funny-tesla-tho6av	completed	success	2026-12-07T08:30:08Z	https://github.com/sujitsuresh1209-png/AURA_Trade_AI/actions/runs/47780925445

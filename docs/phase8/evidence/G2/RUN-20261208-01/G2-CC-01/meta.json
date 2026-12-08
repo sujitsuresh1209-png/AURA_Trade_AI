@@ -1,0 +1,24 @@
+{
+  "test_id": "G2-CC-01",
+  "command": [
+    "bash",
+    "-c",
+    "unset AURA_REAL_DATABASE_URL AURA_DATABASE_URL; exec /tmp/claude-0/-home-user-AURA-Trade-AI/2c45578f-b65c-5585-b449-fa3d36ef69bc/scratchpad/g2/cleanclone/venv/bin/python -m pytest -rA -p no:cacheprovider --junitxml=/home/user/AURA_Trade_AI/docs/phase8/evidence/G2/RUN-20261208-01/G2-CC-01/junit.xml tests/"
+  ],
+  "cwd": "/tmp/claude-0/-home-user-AURA-Trade-AI/2c45578f-b65c-5585-b449-fa3d36ef69bc/scratchpad/g2/cleanclone/repo",
+  "env_overrides": {
+    "AURA_TEST_DATABASE_URL": "postgresql://postgres@localhost:5433/aura_clean_test?host=/var/tmp"
+  },
+  "aura_env_present": [
+    "AURA_TEST_DATABASE_URL"
+  ],
+  "sealed_url_set": false,
+  "commit": "ef8d87d0c4c059590bb7dc66cad21d99e5149c23",
+  "working_tree_status_before": [],
+  "runner_python": "3.13.18 (main, Oct 26 2026, 14:08:19) [Clang 23.1.3 ]",
+  "platform": "Linux-6.18.44-fc-v1362-x86_64-with-glibc2.39",
+  "start_utc": "2026-12-08T04:48:10.597636+00:00",
+  "end_utc": "2026-12-08T04:50:06.753622+00:00",
+  "duration_s": 116.2,
+  "exit_code": 0
+}

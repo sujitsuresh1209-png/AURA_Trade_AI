@@ -1,0 +1,15 @@
+R20-01: exactly the two authorised strings changed
+  [OK ] pre-edit copy = audited Revision 19 register (4539eab5…e887)
+    @@ -179 +179 @@
+    -  - register `14aa1144…f6a`;
+    +  - register `14aa1144…b27a`;
+    @@ -281 +281 @@
+    -  - this register before this section, `ead2e5a3…25ef`.
+    +  - this register before this section, `ead2e5a3…458d`.
+  [OK ] two one-line hunks, at lines 179 and 281
+  [OK ] every other line identical
+  [OK ] line 179: 14aa1144…f6a → 14aa1144…b27a; line 281: ead2e5a3…25ef → ead2e5a3…458d; nothing else on those lines
+  [OK ] byte length +1 (f6a → b27a; 25ef → 458d)
+    TEST_EVIDENCE_REGISTER.md edits: 2 sha256: a1710582f607c8e1a5b10949e4f69cc51ee24a9ba8ababfa40f4759c9b97a175 lines: 299
+    DRY RUN OK
+  [OK ] apply20.py --dry-run on the pre-edit copy reproduces the current SHA-256 -- a1710582f607c8e1a5b10949e4f69cc51ee24a9ba8ababfa40f4759c9b97a175

@@ -1,0 +1,624 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.1.1, pluggy-1.6.0
+rootdir: /home/user/AURA_Trade_AI
+configfile: pyproject.toml
+plugins: anyio-4.15.1, cov-7.1.0
+collected 454 items / 1 deselected / 453 selected
+
+tests/test_accounting.py .................                               [  3%]
+tests/test_adjust.py .............                                       [  6%]
+tests/test_adjustment_pipeline.py .............                          [  9%]
+tests/test_backtest_engine.py ................                           [ 13%]
+tests/test_backtest_gate_architecture.py ........                        [ 14%]
+tests/test_bhavcopy.py ......                                            [ 16%]
+tests/test_cli.py ..                                                     [ 16%]
+tests/test_continuity.py ......                                          [ 17%]
+tests/test_corporate_actions.py .........                                [ 19%]
+tests/test_costs.py ...................                                  [ 24%]
+tests/test_costs_reference.py ................                           [ 27%]
+tests/test_deep_models.py ............                                   [ 30%]
+tests/test_discontinuities.py ......                                     [ 31%]
+tests/test_event_verification.py .................                       [ 35%]
+tests/test_features_strategies.py .......                                [ 36%]
+tests/test_index_levels.py .........                                     [ 38%]
+tests/test_membership.py .......                                         [ 40%]
+tests/test_metrics.py ...                                                [ 41%]
+tests/test_models.py .......                                             [ 42%]
+tests/test_nse_bc.py ..................................................  [ 53%]
+tests/test_nse_export.py ..........                                      [ 55%]
+tests/test_pipeline_db.py ................................               [ 62%]
+tests/test_prediction_strategy.py ......                                 [ 64%]
+tests/test_quality_scope.py .................                            [ 67%]
+tests/test_real_backtest_gate.py ........................                [ 73%]
+tests/test_real_export_cases.py ....................                     [ 77%]
+tests/test_real_phase2.py ...............                                [ 81%]
+tests/test_real_phase3.py ......                                         [ 82%]
+tests/test_real_sealed.py sss.                                           [ 83%]
+tests/test_sealed.py ............................                        [ 89%]
+tests/test_securities.py ...                                             [ 90%]
+tests/test_sequences.py ....................                             [ 94%]
+tests/test_share_capital.py ............                                 [ 97%]
+tests/test_validation_and_calendar.py .............                      [100%]
+
+==================================== PASSES ====================================
+_____________ test_unconfirmed_needs_review_action_is_not_applied ______________
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:174 skipping unconfirmed bonus for X on 2023-07-06
+____________________ test_withdrawn_listing_is_not_applied _____________________
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:174 skipping unconfirmed bonus for X on 2024-03-08
+_______________ test_same_event_from_two_sources_is_applied_once _______________
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:312 split on 2024-03-05 held from nse_bc and nse_mcap: applied once, from nse_bc
+WARNING  aura.data.adjust:adjust.py:312 split on 2024-03-05 held from nse_bc and nse_mcap: applied once, from nse_bc
+____________ test_withdrawn_dividend_is_not_applied_in_total_return ____________
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 19.50 PER SH on 2024-05-10
+____________ test_rights_without_market_move_is_applied_not_refused ____________
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:227 rights on 2026-07-02: price moved 1.05x, method gives 1.26x
+______________ test_rights_at_or_above_market_need_no_adjustment _______________
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:154 unresolved rights for 5PAISA on 2026-03-17
+___________ test_praxis_2026_issue_price_cannot_be_below_face_value ____________
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:154 unresolved rights for PRAXIS on 2026-11-18
+____ test_quint_preference_and_warrant_rights_stay_unresolved_and_restrict _____
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:154 unresolved rights for QUINT on 2026-08-25
+_______ test_withdrawn_listings_replaced_by_later_ones_restrict_nothing ________
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:174 skipping unconfirmed rights for SKIPPER on 2024-01-12
+___ test_export_confirming_a_needs_review_action_is_stored_and_applied_once ____
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:312 consolidation on 2026-10-13 held from nse_corporate_actions_export and nse_bc: applied once, from nse_corporate_actions_export
+________ test_bc_archive_ingest_rebuilds_and_drops_superseded_listings _________
+------------------------------ Captured log call -------------------------------
+WARNING  aura.pipeline:pipeline.py:390 NSE equity list unavailable (https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv): rights issue prices unknown
+WARNING  aura.pipeline:pipeline.py:390 NSE equity list unavailable (https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv): rights issue prices unknown
+___________________ test_export_import_into_a_clean_database ___________________
+------------------------------ Captured log call -------------------------------
+WARNING  aura.pipeline:pipeline.py:252 1 rights issue(s) have no issue price because share_capital (aura ingest mcap) and security_listings (aura build securities) is empty: load it, then re-run this ingest
+WARNING  aura.pipeline:pipeline.py:252 1 rights issue(s) have no issue price because share_capital (aura ingest mcap) and security_listings (aura build securities) is empty: load it, then re-run this ingest
+________________ test_export_import_leaves_raw_prices_unchanged ________________
+------------------------------ Captured log call -------------------------------
+WARNING  aura.pipeline:pipeline.py:252 1 rights issue(s) have no issue price because share_capital (aura ingest mcap) is empty: load it, then re-run this ingest
+_ test_each_accepted_range_loads_through_the_backtest_entry_point[start1-end1-total] _
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+_ test_each_accepted_range_loads_through_the_backtest_entry_point[start2-end2-total] _
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+_ test_each_accepted_range_loads_through_the_backtest_entry_point[start3-end3-total] _
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+_ test_each_accepted_range_loads_through_the_backtest_entry_point[start4-end4-total] _
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+_ test_each_accepted_range_loads_through_the_backtest_entry_point[start5-end5-total] _
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: SPLDIV- RS 5/DIV- RS 18 on 2025-05-14
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 6 PER SH on 2026-06-12
+_____________ test_not_yet_listed_constituents_are_never_tradable ______________
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: SPLDIV- RS 5/DIV- RS 18 on 2025-05-14
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 6 PER SH on 2026-06-12
+______________ test_split_dated_inside_a_trading_gap_is_one_event ______________
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:312 split on 2024-01-29 held from nse_corporate_actions_export and nse_announcement: applied once, from nse_corporate_actions_export
+WARNING  aura.data.adjust:adjust.py:312 split on 2024-01-29 held from nse_corporate_actions_export and nse_announcement: applied once, from nse_corporate_actions_export
+__________________ test_revised_rights_price_is_applied_once ___________________
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:174 skipping unconfirmed rights for SKIPPER on 2024-01-12
+_ test_every_accepted_range_has_official_index_levels_through_the_gateway[start1-end1] _
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+_ test_every_accepted_range_has_official_index_levels_through_the_gateway[start2-end2] _
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+_ test_every_accepted_range_has_official_index_levels_through_the_gateway[start3-end3] _
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+_ test_every_accepted_range_has_official_index_levels_through_the_gateway[start4-end4] _
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+_ test_every_accepted_range_has_official_index_levels_through_the_gateway[start5-end5] _
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: SPLDIV- RS 5/DIV- RS 18 on 2025-05-14
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 6 PER SH on 2026-06-12
+___ test_strategies_run_end_to_end_on_a_real_range_with_restrictions_active ____
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+___ test_real_bonus_and_same_day_split_plus_bonus_conserve_shares_and_value ____
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+__ test_accounting_invariants_hold_for_every_strategy_on_every_real_range[1] ___
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+__ test_accounting_invariants_hold_for_every_strategy_on_every_real_range[2] ___
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+__ test_accounting_invariants_hold_for_every_strategy_on_every_real_range[3] ___
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+__ test_accounting_invariants_hold_for_every_strategy_on_every_real_range[4] ___
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+__ test_accounting_invariants_hold_for_every_strategy_on_every_real_range[5] ___
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: SPLDIV- RS 5/DIV- RS 18 on 2025-05-14
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 6 PER SH on 2026-06-12
+___________ test_sample_counts_follow_the_warmup_window_and_horizon ____________
+------------------------------ Captured log setup ------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+_______ test_a_real_leaver_has_an_early_exit_target_inside_the_benchmark _______
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+_ test_refactored_xgboost_strategy_is_identical_to_the_original_on_a_real_range _
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+______ test_linear_control_fold_end_to_end_with_live_check_and_invariants ______
+------------------------------ Captured log call -------------------------------
+WARNING  aura.data.adjust:adjust.py:364 not applying dividend needing review: DIV - RS 3.50 PER SH on 2024-08-09
+- generated xml file: /home/user/AURA_Trade_AI/docs/phase8/evidence/G2/RUN-20261208-01/G2-REG-01/junit.xml -
+=========================== short test summary info ============================
+PASSED tests/test_accounting.py::test_ledger_reconciles_cash_holdings_and_realised_pnl_with_costs
+PASSED tests/test_accounting.py::test_partial_sales_are_whole_shares_and_under_one_share_is_rejected
+PASSED tests/test_accounting.py::test_unrealised_then_realised_pnl_and_average_cost_over_two_buys
+PASSED tests/test_accounting.py::test_insufficient_cash_and_holdings_are_refused_never_negative
+PASSED tests/test_accounting.py::test_same_day_sells_of_one_scrip_bill_dp_once_and_round_stt_on_the_day_total
+PASSED tests/test_accounting.py::test_accounting_invariants_fail_immediately_on_a_broken_ledger[LeakyEngine-cash]
+PASSED tests/test_accounting.py::test_accounting_invariants_fail_immediately_on_a_broken_ledger[DoubleFeeEngine-cash]
+PASSED tests/test_accounting.py::test_accounting_invariants_fail_immediately_on_a_broken_ledger[PhantomUnitsEngine-units]
+PASSED tests/test_accounting.py::test_buy_before_a_split_and_sell_after_it
+PASSED tests/test_accounting.py::test_buy_before_a_bonus_and_sell_after_it
+PASSED tests/test_accounting.py::test_buy_after_a_corporate_action_uses_post_action_shares
+PASSED tests/test_accounting.py::test_partial_sale_before_a_later_split
+PASSED tests/test_accounting.py::test_split_and_bonus_on_the_same_date
+PASSED tests/test_accounting.py::test_dividend_held_through_the_ex_date_counts_once_as_reinvestment
+PASSED tests/test_accounting.py::test_sale_on_the_ex_date_keeps_the_dividend
+PASSED tests/test_accounting.py::test_sale_before_the_ex_date_gets_no_dividend_and_buy_on_ex_date_gets_none
+PASSED tests/test_accounting.py::test_runs_report_sessions_whose_buys_needed_same_day_sale_proceeds
+PASSED tests/test_adjust.py::test_split_adjusts_history_not_latest
+PASSED tests/test_adjust.py::test_mode_none_returns_raw
+PASSED tests/test_adjust.py::test_already_adjusted_input_is_refused
+PASSED tests/test_adjust.py::test_total_return_includes_dividend
+PASSED tests/test_adjust.py::test_demerger_uses_exchange_implied_ratio
+PASSED tests/test_adjust.py::test_parsed_ratio_checked_against_exchange
+PASSED tests/test_adjust.py::test_rights_terp
+PASSED tests/test_adjust.py::test_works_with_parsed_actions_frame
+PASSED tests/test_adjust.py::test_real_nse_prevclose_is_unadjusted_and_raw_move_confirms_the_ratio
+PASSED tests/test_adjust.py::test_demerger_uses_special_pre_open_price
+PASSED tests/test_adjust.py::test_unconfirmed_needs_review_action_is_not_applied
+PASSED tests/test_adjust.py::test_bonus_confirmed_by_open_when_intraday_rally_hides_it_in_close
+PASSED tests/test_adjust.py::test_dividend_after_the_last_price_changes_nothing
+PASSED tests/test_adjustment_pipeline.py::test_raw_prices_are_never_modified
+PASSED tests/test_adjustment_pipeline.py::test_split_and_bonus_on_one_ex_date_are_combined_once
+PASSED tests/test_adjustment_pipeline.py::test_split_alone_and_bonus_alone
+PASSED tests/test_adjustment_pipeline.py::test_dividend_total_return_factor
+PASSED tests/test_adjustment_pipeline.py::test_rights_terp_factor
+PASSED tests/test_adjustment_pipeline.py::test_rights_without_face_value_is_not_guessed
+PASSED tests/test_adjustment_pipeline.py::test_demerger_uses_special_pre_open_price
+PASSED tests/test_adjustment_pipeline.py::test_revised_ex_date_gives_one_adjustment
+PASSED tests/test_adjustment_pipeline.py::test_withdrawn_listing_is_not_applied
+PASSED tests/test_adjustment_pipeline.py::test_superseded_listing_with_new_record_date_gives_one_adjustment
+PASSED tests/test_adjustment_pipeline.py::test_same_event_from_two_sources_is_applied_once
+PASSED tests/test_adjustment_pipeline.py::test_withdrawn_dividend_is_not_applied_in_total_return
+PASSED tests/test_adjustment_pipeline.py::test_rights_without_market_move_is_applied_not_refused
+PASSED tests/test_backtest_engine.py::test_signal_at_close_fills_at_next_open_with_slippage_never_at_the_signal_close
+PASSED tests/test_backtest_engine.py::test_cash_and_position_accounting_with_costs
+PASSED tests/test_backtest_engine.py::test_position_and_exposure_limits
+PASSED tests/test_backtest_engine.py::test_insufficient_cash_and_below_one_share
+PASSED tests/test_backtest_engine.py::test_duplicate_orders_held_positions_and_short_sales_are_rejected
+PASSED tests/test_backtest_engine.py::test_untradable_and_non_member_orders_are_rejected_and_missing_prices_keep_the_position
+PASSED tests/test_backtest_engine.py::test_engine_steps_through_sessions_only_including_special_sessions
+PASSED tests/test_backtest_engine.py::test_stop_loss_gap_fills_at_the_open_and_intraday_hit_fills_at_the_stop
+PASSED tests/test_backtest_engine.py::test_membership_change_forces_exit_and_blocks_buys_on_the_last_member_session
+PASSED tests/test_backtest_engine.py::test_strategy_never_sees_data_after_the_current_close
+PASSED tests/test_backtest_engine.py::test_decisions_are_unchanged_when_future_data_is_removed
+PASSED tests/test_backtest_engine.py::test_reproducible_and_ranges_end_in_cash
+PASSED tests/test_backtest_engine.py::test_gross_run_has_no_fees_or_slippage
+PASSED tests/test_backtest_engine.py::test_holding_through_a_split_keeps_value_continuous
+PASSED tests/test_backtest_engine.py::test_selling_before_a_later_adjustment_event_sells_the_shares_bought
+PASSED tests/test_backtest_engine.py::test_cash_only_benchmark_and_engine_refuses_other_data
+PASSED tests/test_backtest_gate_architecture.py::test_only_listed_functions_read_prices_or_build_adjusted_series
+PASSED tests/test_backtest_gate_architecture.py::test_only_listed_functions_query_the_price_table
+PASSED tests/test_backtest_gate_architecture.py::test_no_package_code_passes_a_diagnostic_override
+PASSED tests/test_backtest_gate_architecture.py::test_gateway_has_no_override_and_refuses_raw_prices
+PASSED tests/test_backtest_gate_architecture.py::test_cli_exposes_no_override
+PASSED tests/test_backtest_gate_architecture.py::test_the_scan_catches_a_bypassing_backtester
+PASSED tests/test_backtest_gate_architecture.py::test_research_packages_import_no_database_or_pipeline_module
+PASSED tests/test_backtest_gate_architecture.py::test_torch_is_imported_only_by_the_deep_learning_package
+PASSED tests/test_bhavcopy.py::test_urls_match_nse_naming
+PASSED tests/test_bhavcopy.py::test_candidate_order_follows_format_switch
+PASSED tests/test_bhavcopy.py::test_both_formats_parse_to_identical_canonical_rows
+PASSED tests/test_bhavcopy.py::test_parse_types_and_values
+PASSED tests/test_bhavcopy.py::test_read_zip_and_series_filter
+PASSED tests/test_bhavcopy.py::test_unknown_format_rejected
+PASSED tests/test_cli.py::test_inspect_bhavcopy_needs_no_database
+PASSED tests/test_cli.py::test_full_cli_flow
+PASSED tests/test_continuity.py::test_continuous_across_a_real_holiday
+PASSED tests/test_continuity.py::test_detects_a_missing_session
+PASSED tests/test_continuity.py::test_classify_days
+PASSED tests/test_continuity.py::test_eod_time_is_configurable
+PASSED tests/test_continuity.py::test_last_modified_is_captured_and_survives_cache
+PASSED tests/test_continuity.py::test_migrations_are_discoverable
+PASSED tests/test_corporate_actions.py::test_split
+PASSED tests/test_corporate_actions.py::test_consolidation
+PASSED tests/test_corporate_actions.py::test_bonus_ratio_is_new_for_held
+PASSED tests/test_corporate_actions.py::test_dividends_are_summed
+PASSED tests/test_corporate_actions.py::test_bonus_and_dividend_in_one_purpose
+PASSED tests/test_corporate_actions.py::test_rights_with_issue_price
+PASSED tests/test_corporate_actions.py::test_unclear_events_kept_for_review
+PASSED tests/test_corporate_actions.py::test_meetings_ignored
+PASSED tests/test_corporate_actions.py::test_nse_export
+PASSED tests/test_costs.py::test_buy_example_after_october_2024
+PASSED tests/test_costs.py::test_sell_example_has_no_stamp_duty_and_one_dp_charge
+PASSED tests/test_costs.py::test_exchange_charges_follow_the_dated_circulars[d0-3.45-0.0]
+PASSED tests/test_costs.py::test_exchange_charges_follow_the_dated_circulars[d1-3.25-0.1]
+PASSED tests/test_costs.py::test_exchange_charges_follow_the_dated_circulars[d2-3.25-0.1]
+PASSED tests/test_costs.py::test_exchange_charges_follow_the_dated_circulars[d3-2.97-0.1]
+PASSED tests/test_costs.py::test_exchange_charges_follow_the_dated_circulars[d4-2.97-0.1]
+PASSED tests/test_costs.py::test_exchange_charges_follow_the_dated_circulars[d5-3.07-0.0]
+PASSED tests/test_costs.py::test_total_exchange_outflow_unchanged_across_march_2026_restructuring
+PASSED tests/test_costs.py::test_flat20_profile_caps_brokerage_and_gst_applies_to_it
+PASSED tests/test_costs.py::test_unverified_rates_are_reported_on_every_fill
+PASSED tests/test_costs.py::test_no_rate_is_assumed_outside_the_table
+PASSED tests/test_costs.py::test_disabled_model_and_zero_value_cost_nothing
+PASSED tests/test_costs.py::test_invalid_inputs_are_refused
+PASSED tests/test_costs.py::test_overlapping_or_unsourced_periods_are_rejected
+PASSED tests/test_costs.py::test_committed_tables_cover_every_session_in_the_accepted_ranges
+PASSED tests/test_costs.py::test_a_profile_observed_only_recently_is_never_applied_to_earlier_dates
+PASSED tests/test_costs.py::test_exact_duplicate_rows_are_rejected_in_both_tables
+PASSED tests/test_costs.py::test_every_charge_in_the_tables_has_a_source_register_entry
+PASSED tests/test_costs_reference.py::test_example_1_buy_5000
+PASSED tests/test_costs_reference.py::test_example_2_buy_10000
+PASSED tests/test_costs_reference.py::test_example_3_sell_10000
+PASSED tests/test_costs_reference.py::test_example_4_buy_and_sell_50000
+PASSED tests/test_costs_reference.py::test_example_5_multiple_fills_same_security_round_stt_once_per_day
+PASSED tests/test_costs_reference.py::test_example_6_multiple_sells_same_day_bill_dp_once
+PASSED tests/test_costs_reference.py::test_examples_7_8_either_side_of_each_rate_change[d0-3.25-0.1-13.5]
+PASSED tests/test_costs_reference.py::test_examples_7_8_either_side_of_each_rate_change[d1-2.97-0.1-13.0]
+PASSED tests/test_costs_reference.py::test_examples_7_8_either_side_of_each_rate_change[d2-2.97-0.1-13.0]
+PASSED tests/test_costs_reference.py::test_examples_7_8_either_side_of_each_rate_change[d3-3.07-0.0-13.0]
+PASSED tests/test_costs_reference.py::test_examples_7_8_either_side_of_each_rate_change[d4-3.45-0.0-13.5]
+PASSED tests/test_costs_reference.py::test_examples_7_8_either_side_of_each_rate_change[d5-3.25-0.1-13.5]
+PASSED tests/test_costs_reference.py::test_example_9_minimum_and_capped_brokerage
+PASSED tests/test_costs_reference.py::test_example_10_dp_charges
+PASSED tests/test_costs_reference.py::test_net_cash_movement_of_the_examples
+PASSED tests/test_costs_reference.py::test_sweep_of_values_dates_sides_and_brokers_agrees_with_the_reference
+PASSED tests/test_deep_models.py::test_forward_shapes[mlp]
+PASSED tests/test_deep_models.py::test_forward_shapes[gru]
+PASSED tests/test_deep_models.py::test_forward_shapes[lstm]
+PASSED tests/test_deep_models.py::test_same_seed_gives_identical_weights_and_another_seed_does_not[mlp]
+PASSED tests/test_deep_models.py::test_same_seed_gives_identical_weights_and_another_seed_does_not[gru]
+PASSED tests/test_deep_models.py::test_same_seed_gives_identical_weights_and_another_seed_does_not[lstm]
+PASSED tests/test_deep_models.py::test_a_small_network_learns_a_toy_signal[mlp]
+PASSED tests/test_deep_models.py::test_a_small_network_learns_a_toy_signal[gru]
+PASSED tests/test_deep_models.py::test_a_small_network_learns_a_toy_signal[lstm]
+PASSED tests/test_deep_models.py::test_early_stopping_restores_the_best_validation_epoch
+PASSED tests/test_deep_models.py::test_checkpoint_round_trip_with_hashes
+PASSED tests/test_deep_models.py::test_model_fitter_end_to_end_on_synthetic_ranges
+PASSED tests/test_discontinuities.py::test_committed_list_is_valid_and_evidenced
+PASSED tests/test_discontinuities.py::test_crossing_follows_both_symbols_and_needs_both_sides
+PASSED tests/test_discontinuities.py::test_bad_rows_are_refused[X,,2024-01-02,2024-01-01,capital_reduction,ev-must follow]
+PASSED tests/test_discontinuities.py::test_bad_rows_are_refused[X,,2024-01-01,2024-01-02,price_glitch,ev-not one of]
+PASSED tests/test_discontinuities.py::test_bad_rows_are_refused[X,,2024-01-01,2024-01-02,capital_reduction,-evidence is required]
+PASSED tests/test_discontinuities.py::test_quality_errors_are_annotated_not_removed
+PASSED tests/test_event_verification.py::test_committed_evidence_files_are_valid
+PASSED tests/test_event_verification.py::test_tataconsum_rights_verified_by_the_company_announcement
+PASSED tests/test_event_verification.py::test_grasim_rights_is_unverified_without_an_independent_issue_price
+PASSED tests/test_event_verification.py::test_adanient_partly_paid_rights_is_not_verified_by_its_announcement
+PASSED tests/test_event_verification.py::test_praxis_2023_terp_lies_inside_the_day_but_the_close_disagrees
+PASSED tests/test_event_verification.py::test_gangaforge_rights_market_did_not_move_by_terp
+PASSED tests/test_event_verification.py::test_rights_at_or_above_market_need_no_adjustment
+PASSED tests/test_event_verification.py::test_praxis_2026_issue_price_cannot_be_below_face_value
+PASSED tests/test_event_verification.py::test_quint_preference_and_warrant_rights_stay_unresolved_and_restrict
+PASSED tests/test_event_verification.py::test_reliance_demerger_verified_by_jiofin_listing_price
+PASSED tests/test_event_verification.py::test_nifty50_demergers_whose_listing_disagrees_stay_unverified[ITC-2025-01-06-rows0-ITCHOTELS-180.0--30.8%]
+PASSED tests/test_event_verification.py::test_nifty50_demergers_whose_listing_disagrees_stay_unverified[TATAMOTORS-2025-10-14-rows1-TMCV-335.0-+28.5%]
+PASSED tests/test_event_verification.py::test_nifty50_demergers_whose_listing_disagrees_stay_unverified[HINDUNILVR-2025-12-05-rows2-KWIL-29.8--25.9%]
+PASSED tests/test_event_verification.py::test_demerger_without_entitlement_evidence_is_method_only
+PASSED tests/test_event_verification.py::test_bajfinance_split_and_bonus_are_judged_together
+PASSED tests/test_event_verification.py::test_withdrawn_listings_replaced_by_later_ones_restrict_nothing
+PASSED tests/test_event_verification.py::test_restriction_rules
+PASSED tests/test_features_strategies.py::test_every_feature_is_unchanged_when_the_future_is_removed
+PASSED tests/test_features_strategies.py::test_features_do_not_depend_on_the_adjustment_anchor
+PASSED tests/test_features_strategies.py::test_warm_up_is_nan_not_padded
+PASSED tests/test_features_strategies.py::test_rsi_and_atr_against_hand_values
+PASSED tests/test_features_strategies.py::test_index_reference_invests_at_the_second_open_and_is_price_return
+PASSED tests/test_features_strategies.py::test_equal_weight_rebalances_monthly_and_respects_its_invested_fraction
+PASSED tests/test_features_strategies.py::test_rule_based_swing_waits_for_warm_up_and_uses_stops_and_limits
+PASSED tests/test_index_levels.py::test_reads_values_and_dashes
+PASSED tests/test_index_levels.py::test_dividend_points_may_reset_to_zero_but_an_index_may_not
+PASSED tests/test_index_levels.py::test_bad_files_are_rejected[Nifty 50,02-01-2023,18131.7,18215.15,18086.5,18197.45,92.15,.51,256073979,11793.06,21.9,4.27,1.26\nNifty50 Dividend Points,02-01-2023,-,-,-,183.04,0.0,-,-,-,-,-,-\n-expected]
+PASSED tests/test_index_levels.py::test_bad_files_are_rejected[Nifty 50,02-01-2023,18131.7,18215.15,18086.5,18197.45,92.15,.51,256073979,11793.06,21.9,4.27,1.26\nNifty50 Dividend Points,02-01-2023,-,-,-,183.04,0.0,-,-,-,-,-,-\nNifty 50,02-01-2023,18131.7,18215.15,18086.5,18197.45,92.15,.51,256073979,11793.06,21.9,4.27,1.26\n-duplicate]
+PASSED tests/test_index_levels.py::test_an_inconsistent_row_is_excluded_and_listed_the_rest_kept
+PASSED tests/test_index_levels.py::test_points_change_break_can_be_explained
+PASSED tests/test_index_levels.py::test_missing_column_is_rejected
+PASSED tests/test_index_levels.py::test_a_listed_wrongly_dated_file_is_accepted_only_with_the_exact_written_date
+PASSED tests/test_index_levels.py::test_points_change_continuity_finds_a_file_out_of_sequence
+PASSED tests/test_membership.py::test_point_in_time_members
+PASSED tests/test_membership.py::test_refuses_dates_outside_verified_window
+PASSED tests/test_membership.py::test_size_warnings
+PASSED tests/test_membership.py::test_contradictions_raise
+PASSED tests/test_membership.py::test_size_periods_explain_announced_exceptions
+PASSED tests/test_membership.py::test_gate_rejects_unexplained_size_and_dates_outside_coverage
+PASSED tests/test_membership.py::test_repository_exception_file_parses
+PASSED tests/test_metrics.py::test_returns_drawdown_and_ratios
+PASSED tests/test_metrics.py::test_drawdown_counts_the_starting_capital_as_a_peak
+PASSED tests/test_metrics.py::test_no_trades_and_a_full_year
+PASSED tests/test_models.py::test_forward_return_is_next_open_to_open_after_horizon_and_stays_in_range
+PASSED tests/test_models.py::test_forward_return_exits_early_when_membership_ends
+PASSED tests/test_models.py::test_model_selection_is_deterministic_and_purges_before_validation
+PASSED tests/test_models.py::test_prediction_metrics_and_calibration
+PASSED tests/test_models.py::test_dataset_rows_use_only_members_with_prices_and_labels_within_the_range
+PASSED tests/test_models.py::test_xgboost_strategy_live_features_match_the_precomputed_dataset
+PASSED tests/test_models.py::test_experiment_config_accepts_only_the_six_ranges_and_a_final_holdout
+PASSED tests/test_nse_bc.py::test_nse_abbreviated_purposes[FVSPLT FRM RS 10 TO RE 1-expected0]
+PASSED tests/test_nse_bc.py::test_nse_abbreviated_purposes[FV SPLT FRM RS 2 TO RE 1-expected1]
+PASSED tests/test_nse_bc.py::test_nse_abbreviated_purposes[FVSPLT FRM RS10 TO RE 1-expected2]
+PASSED tests/test_nse_bc.py::test_nse_abbreviated_purposes[INTDIV - RS 6 PER SH-expected3]
+PASSED tests/test_nse_bc.py::test_nse_abbreviated_purposes[AGM/DIV - RE 0.50 PER SH-expected4]
+PASSED tests/test_nse_bc.py::test_nse_abbreviated_purposes[AGM/DIV/SPDV RS 5 & 3-expected5]
+PASSED tests/test_nse_bc.py::test_nse_abbreviated_purposes[DIV-RS4/SPLDIV-RS6-expected6]
+PASSED tests/test_nse_bc.py::test_nse_abbreviated_purposes[DIV/SPLDV- RS 2/RE 0.5-expected7]
+PASSED tests/test_nse_bc.py::test_nse_abbreviated_purposes[INTDIV-3/SPLDIV-2 PRSH-expected8]
+PASSED tests/test_nse_bc.py::test_nse_abbreviated_purposes[RIGHTS 1:5 @ PRM RS 90/--expected9]
+PASSED tests/test_nse_bc.py::test_nse_abbreviated_purposes[RGHTS 2:7 @PRM RS 140/--expected10]
+PASSED tests/test_nse_bc.py::test_nse_abbreviated_purposes[CAP RED-expected11]
+PASSED tests/test_nse_bc.py::test_nse_abbreviated_purposes[MERGER-expected12]
+PASSED tests/test_nse_bc.py::test_nse_abbreviated_purposes[ANNUAL GENERAL MEETING-expected13]
+PASSED tests/test_nse_bc.py::test_nse_abbreviated_purposes[INTEREST PAYMENT-expected14]
+PASSED tests/test_nse_bc.py::test_bc_file_to_actions
+PASSED tests/test_nse_bc.py::test_pr_url
+PASSED tests/test_nse_bc.py::test_unparsed_action_does_not_silence_unrecorded_adjustment_warning
+PASSED tests/test_nse_bc.py::test_unquoted_comma_in_purpose_is_kept_and_flagged
+PASSED tests/test_nse_bc.py::test_iso_dates_used_since_october_2025_are_parsed
+PASSED tests/test_nse_bc.py::test_unknown_bc_date_format_fails_loudly
+PASSED tests/test_nse_bc.py::test_glued_and_misspelt_bc_purposes[DIVSPDV - RS 3 & 4-dividend-None-amounts0]
+PASSED tests/test_nse_bc.py::test_glued_and_misspelt_bc_purposes[INTDVSPDV- RS 5 & RS 10-dividend-None-amounts1]
+PASSED tests/test_nse_bc.py::test_glued_and_misspelt_bc_purposes[INTDVSPDVRS 5 & 7-dividend-None-amounts2]
+PASSED tests/test_nse_bc.py::test_glued_and_misspelt_bc_purposes[DIV/SPDV RE 0.75 RE 0.75-dividend-None-amounts3]
+PASSED tests/test_nse_bc.py::test_glued_and_misspelt_bc_purposes[AGM/DIV-RS-1.5/SPDV-RS 1-dividend-None-amounts4]
+PASSED tests/test_nse_bc.py::test_glued_and_misspelt_bc_purposes[DIV - RS 8 PER SH-dividend-None-amounts5]
+PASSED tests/test_nse_bc.py::test_glued_and_misspelt_bc_purposes[DVSPDV - RS 2/RS 1-dividend-None-amounts6]
+PASSED tests/test_nse_bc.py::test_glued_and_misspelt_bc_purposes[SPECIALDIV - RS 12 PER SH-dividend-None-amounts7]
+PASSED tests/test_nse_bc.py::test_glued_and_misspelt_bc_purposes[INDIV - RS 4 PER SH-dividend-None-amounts8]
+PASSED tests/test_nse_bc.py::test_glued_and_misspelt_bc_purposes[CNSLDATNRS10 TO RS1000-consolidation-0.01-None]
+PASSED tests/test_nse_bc.py::test_glued_and_misspelt_bc_purposes[CNSLDATN RE 1 TO RS 10-consolidation-0.1-None]
+PASSED tests/test_nse_bc.py::test_glued_and_misspelt_bc_purposes[RHTS 1:4@PRM RE 9-rights-None-None]
+PASSED tests/test_nse_bc.py::test_glued_and_misspelt_bc_purposes[RIGHT7:40 @PRM RS 26/--rights-None-None]
+PASSED tests/test_nse_bc.py::test_glued_and_misspelt_bc_purposes[RGHT 3:10 @PRM RS 50-rights-None-None]
+PASSED tests/test_nse_bc.py::test_revised_ex_date_in_later_file_wins_and_known_by_is_earliest
+PASSED tests/test_nse_bc.py::test_eq_row_preferred_when_series_disagree
+PASSED tests/test_nse_bc.py::test_missing_ex_date_uses_record_date_but_needs_review
+PASSED tests/test_nse_bc.py::test_withdrawn_listing_superseded_by_revised_record_date
+PASSED tests/test_nse_bc.py::test_withdrawn_listing_without_relisting_needs_review
+PASSED tests/test_nse_bc.py::test_share_count_listing_moved_to_later_date_with_reworded_purpose
+PASSED tests/test_nse_bc.py::test_two_genuine_bonuses_are_both_kept
+PASSED tests/test_nse_bc.py::test_more_real_share_count_purposes[FV SPLT FRM RS 10 TO 1-split-10.0]
+PASSED tests/test_nse_bc.py::test_more_real_share_count_purposes[FVSPLT FRMRS 100 TO RE 1-split-100.0]
+PASSED tests/test_nse_bc.py::test_more_real_share_count_purposes[SCH AGMT-BONUS NCRPS 4:1-other-None]
+PASSED tests/test_nse_bc.py::test_more_real_share_count_purposes[BONUS NCRPS1:116-other-None]
+PASSED tests/test_nse_bc.py::test_more_real_share_count_purposes[AGM/GDIV - RS 3 PER SH-other-None]
+PASSED tests/test_nse_bc.py::test_more_real_share_count_purposes[AGM/DI-RS 2 PER SH-other-None]
+PASSED tests/test_nse_bc.py::test_rights_issue_price_uses_face_value_on_the_ex_date
+PASSED tests/test_nse_bc.py::test_plain_meetings_are_still_ignored
+PASSED tests/test_nse_export.py::test_valid_export_and_file_left_unchanged
+PASSED tests/test_nse_export.py::test_missing_required_column_fails_validation
+PASSED tests/test_nse_export.py::test_unexpected_columns_and_bad_dates_are_reported
+PASSED tests/test_nse_export.py::test_blank_ex_date_is_never_skipped
+PASSED tests/test_nse_export.py::test_legacy_parser_no_longer_drops_blank_ex_dates
+PASSED tests/test_nse_export.py::test_duplicate_rows_are_counted_and_dropped
+PASSED tests/test_nse_export.py::test_archive_copy_never_overwrites
+PASSED tests/test_nse_export.py::test_reconcile_statuses_and_no_duplicates
+PASSED tests/test_nse_export.py::test_reconcile_withdrawn_held_action_is_not_reapplied
+PASSED tests/test_nse_export.py::test_export_confirming_a_needs_review_action_is_stored_and_applied_once
+PASSED tests/test_pipeline_db.py::test_ingest_both_formats_and_holiday
+PASSED tests/test_pipeline_db.py::test_rerun_is_resumable_and_uses_no_network
+PASSED tests/test_pipeline_db.py::test_prices_follow_split_with_isin_change
+PASSED tests/test_pipeline_db.py::test_prices_follow_rename
+PASSED tests/test_pipeline_db.py::test_total_return_mode
+PASSED tests/test_pipeline_db.py::test_point_in_time_universe
+PASSED tests/test_pipeline_db.py::test_quality_report
+PASSED tests/test_pipeline_db.py::test_quality_flags_unrecorded_action
+PASSED tests/test_pipeline_db.py::test_holiday_is_verified_by_prices
+PASSED tests/test_pipeline_db.py::test_sql_continuity_matches_python
+PASSED tests/test_pipeline_db.py::test_missing_file_is_not_treated_as_holiday
+PASSED tests/test_pipeline_db.py::test_session_never_attempted_is_detected
+PASSED tests/test_pipeline_db.py::test_trailing_no_file_day_is_unverified
+PASSED tests/test_pipeline_db.py::test_publication_time_is_checked_against_assumption
+PASSED tests/test_pipeline_db.py::test_migration_upgrades_a_version_1_database
+PASSED tests/test_pipeline_db.py::test_archive_reupload_is_not_reported_as_late_publication
+PASSED tests/test_pipeline_db.py::test_available_at_follows_configured_time
+PASSED tests/test_pipeline_db.py::test_bc_archive_ingest_rebuilds_and_drops_superseded_listings
+PASSED tests/test_pipeline_db.py::test_supplement_file_loads_documented_actions
+PASSED tests/test_pipeline_db.py::test_export_import_into_a_clean_database
+PASSED tests/test_pipeline_db.py::test_export_import_leaves_raw_prices_unchanged
+PASSED tests/test_pipeline_db.py::test_get_prices_refuses_a_range_across_a_listed_discontinuity
+PASSED tests/test_pipeline_db.py::test_backtest_gate_refuses_a_member_with_a_listed_discontinuity
+PASSED tests/test_pipeline_db.py::test_get_prices_refuses_a_range_across_an_unverified_rights_issue
+PASSED tests/test_pipeline_db.py::test_backtest_gate_refuses_a_member_with_an_unverified_event
+PASSED tests/test_pipeline_db.py::test_backtest_gate_ignores_events_after_a_member_left
+PASSED tests/test_pipeline_db.py::test_price_coverage_gate_and_members_not_yet_listed
+PASSED tests/test_pipeline_db.py::test_backtest_eligibility_checks_every_session_and_finds_accepted_ranges
+PASSED tests/test_pipeline_db.py::test_gateway_returns_gate_checked_point_in_time_data
+PASSED tests/test_pipeline_db.py::test_gateway_refuses_raw_prices_and_unaccepted_ranges
+PASSED tests/test_pipeline_db.py::test_gateway_returns_index_levels_and_refuses_a_session_without_one
+PASSED tests/test_pipeline_db.py::test_gateway_never_marks_a_member_without_a_price_tradable
+PASSED tests/test_prediction_strategy.py::test_refactored_xgboost_strategy_is_identical_to_the_phase2_original[12-0.5-3]
+PASSED tests/test_prediction_strategy.py::test_refactored_xgboost_strategy_is_identical_to_the_phase2_original[13-0.3-5]
+PASSED tests/test_prediction_strategy.py::test_refactored_xgboost_strategy_is_identical_to_the_phase2_original[14-0.55-1]
+PASSED tests/test_prediction_strategy.py::test_sequence_strategy_live_scores_equal_precomputed_scores
+PASSED tests/test_prediction_strategy.py::test_a_model_cannot_bypass_the_engine_limits
+PASSED tests/test_prediction_strategy.py::test_no_scores_before_a_complete_window
+PASSED tests/test_quality_scope.py::test_scope_labels
+PASSED tests/test_quality_scope.py::test_nothing_removed_and_raw_verdict_unchanged
+PASSED tests/test_quality_scope.py::test_unannotated_universe_error_blocks_and_annotation_clears_only_that_error
+PASSED tests/test_quality_scope.py::test_genuine_unrecorded_split_in_universe_is_still_detected
+PASSED tests/test_quality_scope.py::test_minimum_tick_move[0.05-0.1-True]
+PASSED tests/test_quality_scope.py::test_minimum_tick_move[0.05-0.15-False]
+PASSED tests/test_quality_scope.py::test_minimum_tick_move[0.1-0.2-False]
+PASSED tests/test_quality_scope.py::test_minimum_tick_move[1.0-2.0-False]
+PASSED tests/test_quality_scope.py::test_minimum_tick_move[5.0-10.0-False]
+PASSED tests/test_quality_scope.py::test_tick_move_is_labelled_but_never_clears_a_universe_error
+PASSED tests/test_quality_scope.py::test_recorded_unusable_action_is_an_unresolved_corporate_action
+PASSED tests/test_quality_scope.py::test_annotation_conflicting_with_recorded_action_is_refused
+PASSED tests/test_quality_scope.py::test_stale_annotation_in_range_is_reported_and_out_of_range_ignored
+PASSED tests/test_quality_scope.py::test_corporate_action_checks_are_unresolved_actions
+PASSED tests/test_quality_scope.py::test_annotation_file_validation
+PASSED tests/test_quality_scope.py::test_committed_annotation_file_is_valid_and_sourced
+PASSED tests/test_quality_scope.py::test_classifier_reads_the_real_check_output_format
+PASSED tests/test_real_backtest_gate.py::test_each_accepted_range_loads_through_the_backtest_entry_point[start0-end0-total]
+PASSED tests/test_real_backtest_gate.py::test_each_accepted_range_loads_through_the_backtest_entry_point[start0-end0-split]
+PASSED tests/test_real_backtest_gate.py::test_each_accepted_range_loads_through_the_backtest_entry_point[start1-end1-total]
+PASSED tests/test_real_backtest_gate.py::test_each_accepted_range_loads_through_the_backtest_entry_point[start1-end1-split]
+PASSED tests/test_real_backtest_gate.py::test_each_accepted_range_loads_through_the_backtest_entry_point[start2-end2-total]
+PASSED tests/test_real_backtest_gate.py::test_each_accepted_range_loads_through_the_backtest_entry_point[start2-end2-split]
+PASSED tests/test_real_backtest_gate.py::test_each_accepted_range_loads_through_the_backtest_entry_point[start3-end3-total]
+PASSED tests/test_real_backtest_gate.py::test_each_accepted_range_loads_through_the_backtest_entry_point[start3-end3-split]
+PASSED tests/test_real_backtest_gate.py::test_each_accepted_range_loads_through_the_backtest_entry_point[start4-end4-total]
+PASSED tests/test_real_backtest_gate.py::test_each_accepted_range_loads_through_the_backtest_entry_point[start4-end4-split]
+PASSED tests/test_real_backtest_gate.py::test_each_accepted_range_loads_through_the_backtest_entry_point[start5-end5-total]
+PASSED tests/test_real_backtest_gate.py::test_each_accepted_range_loads_through_the_backtest_entry_point[start5-end5-split]
+PASSED tests/test_real_backtest_gate.py::test_ranges_crossing_unverified_member_events_are_refused[start0-end0-GRASIM-GRASIM rights 2024-01-10]
+PASSED tests/test_real_backtest_gate.py::test_ranges_crossing_unverified_member_events_are_refused[start1-end1-ITC-ITC demerger 2025-01-06]
+PASSED tests/test_real_backtest_gate.py::test_ranges_crossing_unverified_member_events_are_refused[start2-end2-TMPV-TATAMOTORS demerger 2025-10-14]
+PASSED tests/test_real_backtest_gate.py::test_range_crossing_a_documented_discontinuity_is_refused
+PASSED tests/test_real_backtest_gate.py::test_member_discontinuity_is_refused_by_the_entry_point
+PASSED tests/test_real_backtest_gate.py::test_not_yet_listed_constituents_are_never_tradable
+PASSED tests/test_real_backtest_gate.py::test_adjusted_prices_never_use_actions_after_the_requested_end
+PASSED tests/test_real_backtest_gate.py::test_each_accepted_range_is_maximal_at_the_entry_point[start0-end0]
+PASSED tests/test_real_backtest_gate.py::test_each_accepted_range_is_maximal_at_the_entry_point[start1-end1]
+PASSED tests/test_real_backtest_gate.py::test_each_accepted_range_is_maximal_at_the_entry_point[start2-end2]
+PASSED tests/test_real_backtest_gate.py::test_each_accepted_range_is_maximal_at_the_entry_point[start3-end3]
+PASSED tests/test_real_backtest_gate.py::test_each_accepted_range_is_maximal_at_the_entry_point[start4-end4]
+PASSED tests/test_real_export_cases.py::test_face_value_from_last_mcap_session_before_the_date
+PASSED tests/test_real_export_cases.py::test_face_value_walks_back_through_a_consistent_chain_of_changes
+PASSED tests/test_real_export_cases.py::test_inconsistent_chain_and_stale_mcap_are_not_reliable
+PASSED tests/test_real_export_cases.py::test_face_value_change_read_from_split_purposes
+PASSED tests/test_real_export_cases.py::test_export_face_value_column_is_not_used_for_rights
+PASSED tests/test_real_export_cases.py::test_real_glued_rights_purposes[RIGHTS4:5@PRM RS 4.40/--2.0-ratio0-6.4]
+PASSED tests/test_real_export_cases.py::test_real_glued_rights_purposes[RGTS 33:98PRM RS 24.30/--1.0-ratio1-25.3]
+PASSED tests/test_real_export_cases.py::test_real_glued_rights_purposes[RIGHTS110:100@PRMRS1.75/-1.0-ratio2-2.75]
+PASSED tests/test_real_export_cases.py::test_real_glued_rights_purposes[Rights 1:9 @ Premium 91-10.0-ratio3-101.0]
+PASSED tests/test_real_export_cases.py::test_real_dividend_wordings_are_summed
+PASSED tests/test_real_export_cases.py::test_every_row_has_a_disposition_and_none_is_dropped
+PASSED tests/test_real_export_cases.py::test_current_export_symbol_meets_the_symbol_traded_at_the_time
+PASSED tests/test_real_export_cases.py::test_export_supplies_amount_the_bc_text_lacks
+PASSED tests/test_real_export_cases.py::test_bc_restated_dividend_is_replaced_by_the_export_row
+PASSED tests/test_real_export_cases.py::test_staged_matching_and_stale_export_records
+PASSED tests/test_real_export_cases.py::test_capital_reduction_recorded_by_both_sources_is_stored_once
+PASSED tests/test_real_export_cases.py::test_holiday_dated_dividend_is_not_applied_twice
+PASSED tests/test_real_export_cases.py::test_split_dated_inside_a_trading_gap_is_one_event
+PASSED tests/test_real_export_cases.py::test_bc_relisting_with_identical_purpose_supersedes_the_old_date
+PASSED tests/test_real_export_cases.py::test_revised_rights_price_is_applied_once
+PASSED tests/test_real_phase2.py::test_every_accepted_range_has_official_index_levels_through_the_gateway[start0-end0]
+PASSED tests/test_real_phase2.py::test_every_accepted_range_has_official_index_levels_through_the_gateway[start1-end1]
+PASSED tests/test_real_phase2.py::test_every_accepted_range_has_official_index_levels_through_the_gateway[start2-end2]
+PASSED tests/test_real_phase2.py::test_every_accepted_range_has_official_index_levels_through_the_gateway[start3-end3]
+PASSED tests/test_real_phase2.py::test_every_accepted_range_has_official_index_levels_through_the_gateway[start4-end4]
+PASSED tests/test_real_phase2.py::test_every_accepted_range_has_official_index_levels_through_the_gateway[start5-end5]
+PASSED tests/test_real_phase2.py::test_strategies_run_end_to_end_on_a_real_range_with_restrictions_active
+PASSED tests/test_real_phase2.py::test_a_range_crossing_a_restriction_cannot_reach_the_engine
+PASSED tests/test_real_phase2.py::test_real_bonus_and_same_day_split_plus_bonus_conserve_shares_and_value
+PASSED tests/test_real_phase2.py::test_accounting_invariants_hold_for_every_strategy_on_every_real_range[0]
+PASSED tests/test_real_phase2.py::test_accounting_invariants_hold_for_every_strategy_on_every_real_range[1]
+PASSED tests/test_real_phase2.py::test_accounting_invariants_hold_for_every_strategy_on_every_real_range[2]
+PASSED tests/test_real_phase2.py::test_accounting_invariants_hold_for_every_strategy_on_every_real_range[3]
+PASSED tests/test_real_phase2.py::test_accounting_invariants_hold_for_every_strategy_on_every_real_range[4]
+PASSED tests/test_real_phase2.py::test_accounting_invariants_hold_for_every_strategy_on_every_real_range[5]
+PASSED tests/test_real_phase3.py::test_sample_counts_follow_the_warmup_window_and_horizon
+PASSED tests/test_real_phase3.py::test_excess_returns_average_zero_over_each_session_s_constituents
+PASSED tests/test_real_phase3.py::test_a_real_leaver_has_an_early_exit_target_inside_the_benchmark
+PASSED tests/test_real_phase3.py::test_a_range_crossing_a_restriction_never_reaches_the_sequence_builder
+PASSED tests/test_real_phase3.py::test_refactored_xgboost_strategy_is_identical_to_the_original_on_a_real_range
+PASSED tests/test_real_phase3.py::test_linear_control_fold_end_to_end_with_live_check_and_invariants
+PASSED tests/test_real_sealed.py::test_manifest_checksums_if_sealed
+PASSED tests/test_sealed.py::test_sealed_period_and_no_approved_protocol
+PASSED tests/test_sealed.py::test_overlap[start0-end0-False]
+PASSED tests/test_sealed.py::test_overlap[start1-end1-True]
+PASSED tests/test_sealed.py::test_overlap[start2-end2-True]
+PASSED tests/test_sealed.py::test_overlap[start3-end3-False]
+PASSED tests/test_sealed.py::test_overlap[None-None-True]
+PASSED tests/test_sealed.py::test_overlap[start5-None-False]
+PASSED tests/test_sealed.py::test_overlap[None-end6-False]
+PASSED tests/test_sealed.py::test_gateway_has_no_bypass_parameter
+PASSED tests/test_sealed.py::test_ordinary_configurations_reject_sealed_ranges[rng0-load]
+PASSED tests/test_sealed.py::test_ordinary_configurations_reject_sealed_ranges[rng0-load_phase3]
+PASSED tests/test_sealed.py::test_ordinary_configurations_reject_sealed_ranges[rng1-load]
+PASSED tests/test_sealed.py::test_ordinary_configurations_reject_sealed_ranges[rng1-load_phase3]
+PASSED tests/test_sealed.py::test_ordinary_configurations_reject_sealed_ranges[rng2-load]
+PASSED tests/test_sealed.py::test_ordinary_configurations_reject_sealed_ranges[rng2-load_phase3]
+PASSED tests/test_sealed.py::test_ordinary_configurations_reject_sealed_ranges[rng3-load]
+PASSED tests/test_sealed.py::test_ordinary_configurations_reject_sealed_ranges[rng3-load_phase3]
+PASSED tests/test_sealed.py::test_reference_path_override
+PASSED tests/test_sealed.py::test_manifest_round_trip_and_tamper_detection
+PASSED tests/test_sealed.py::test_api_rows_convert_to_the_export_layout
+PASSED tests/test_sealed.py::test_membership_walk_back_with_publication_dates
+PASSED tests/test_sealed.py::test_ordinary_database_refuses_sealed_rows
+PASSED tests/test_sealed.py::test_marked_database_refuses_all_price_access
+PASSED tests/test_sealed.py::test_ordinary_database_refuses_sealed_reference_and_dates
+PASSED tests/test_sealed.py::test_legacy_2019_files_parse_with_old_date_format
+PASSED tests/test_sealed.py::test_duplicates_invalid_prices_and_missing_sessions_are_detected
+PASSED tests/test_sealed.py::test_official_holiday_comparison
+PASSED tests/test_sealed.py::test_index_row_exception_drops_only_the_listed_row
+PASSED tests/test_securities.py::test_rename_and_isin_change_keep_one_id
+PASSED tests/test_securities.py::test_symbol_reuse_after_long_gap_is_a_different_company
+PASSED tests/test_securities.py::test_resolver
+PASSED tests/test_sequences.py::test_excess_return_is_relative_to_the_equal_weight_members_of_the_decision_date
+PASSED tests/test_sequences.py::test_benchmark_is_missing_when_too_few_members_have_a_forward_return
+PASSED tests/test_sequences.py::test_early_exit_of_a_leaver_enters_both_its_target_and_the_benchmark
+PASSED tests/test_sequences.py::test_sequence_features_are_backward_looking_and_scale_free
+PASSED tests/test_sequences.py::test_step_inputs_never_change_when_future_sessions_are_removed
+PASSED tests/test_sequences.py::test_a_planted_future_input_would_be_caught_by_the_truncation_check
+PASSED tests/test_sequences.py::test_windows_are_complete_and_never_padded
+PASSED tests/test_sequences.py::test_window_steps_are_the_preceding_sessions_of_the_same_security
+PASSED tests/test_sequences.py::test_a_missing_observation_drops_every_window_that_contains_it
+PASSED tests/test_sequences.py::test_constituent_changes_joiner_scored_only_as_member_and_leaver_never_after_leaving
+PASSED tests/test_sequences.py::test_samples_are_keyed_by_security_id_and_a_relisting_starts_a_fresh_window
+PASSED tests/test_sequences.py::test_windows_do_not_cross_ranges
+PASSED tests/test_sequences.py::test_no_label_reaches_past_the_range_end
+PASSED tests/test_sequences.py::test_cross_sectional_scaling_uses_only_the_same_session_and_members
+PASSED tests/test_sequences.py::test_market_scaler_parameters_come_from_training_rows_only
+PASSED tests/test_sequences.py::test_market_rows_has_one_row_per_decision_session
+PASSED tests/test_sequences.py::test_inner_split_is_chronological_with_purge_and_embargo_gap
+PASSED tests/test_sequences.py::test_label_shuffle_keeps_each_session_s_targets_and_breaks_the_pairing
+PASSED tests/test_sequences.py::test_rank_metrics
+PASSED tests/test_sequences.py::test_phase3_configuration_is_exploratory_and_has_no_holdout
+PASSED tests/test_share_capital.py::test_shriramfin_split_found_only_in_mcap
+PASSED tests/test_share_capital.py::test_face_value_change_without_price_move_is_not_applied
+PASSED tests/test_share_capital.py::test_recorded_split_and_bonus_on_one_day_match_combined_multiplier
+PASSED tests/test_share_capital.py::test_split_with_esop_allotment_matches_on_face_value
+PASSED tests/test_share_capital.py::test_rights_issue_share_increase_is_not_inferred_as_bonus
+PASSED tests/test_share_capital.py::test_recorded_action_missing_from_mcap_is_reported
+PASSED tests/test_share_capital.py::test_recorded_action_before_mcap_coverage_is_not_reported
+PASSED tests/test_share_capital.py::test_small_issue_changes_are_ignored
+PASSED tests/test_share_capital.py::test_consolidation_during_trading_suspension_is_matched_not_duplicated
+PASSED tests/test_share_capital.py::test_unconfirmed_recorded_action_still_prevents_a_duplicate
+PASSED tests/test_share_capital.py::test_price_move_uses_last_traded_close_not_prevclose
+PASSED tests/test_share_capital.py::test_partial_bonus_waiver_confirmed_by_exchange_prevclose
+PASSED tests/test_validation_and_calendar.py::test_clean_data_passes
+PASSED tests/test_validation_and_calendar.py::test_detects_problems
+PASSED tests/test_validation_and_calendar.py::test_known_corporate_action_suppresses_warning
+PASSED tests/test_validation_and_calendar.py::test_report_renders
+PASSED tests/test_validation_and_calendar.py::test_calendar
+PASSED tests/test_validation_and_calendar.py::test_unrecorded_split_is_an_error_but_listing_day_and_recorded_actions_are_not
+PASSED tests/test_validation_and_calendar.py::test_isin_change_without_action_is_flagged
+PASSED tests/test_validation_and_calendar.py::test_same_action_from_two_sources_is_an_error
+PASSED tests/test_validation_and_calendar.py::test_split_without_ratio_does_not_explain_a_drop
+PASSED tests/test_validation_and_calendar.py::test_drop_after_long_suspension_stays_an_error_with_context
+PASSED tests/test_validation_and_calendar.py::test_large_dividend_explains_drop_only_when_amount_fits
+PASSED tests/test_validation_and_calendar.py::test_isin_change_after_suspension_matches_earlier_ex_date
+PASSED tests/test_validation_and_calendar.py::test_drop_against_last_traded_close_is_caught_when_prevclose_is_adjusted
+SKIPPED [1] tests/test_real_sealed.py:31: AURA_SEALED_DATABASE_URL not set
+SKIPPED [1] tests/test_real_sealed.py:42: AURA_SEALED_DATABASE_URL not set
+SKIPPED [1] tests/test_real_sealed.py:52: AURA_SEALED_DATABASE_URL not set
+=========== 450 passed, 3 skipped, 1 deselected in 778.34s (0:12:58) ===========

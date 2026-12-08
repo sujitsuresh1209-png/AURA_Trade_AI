@@ -1,0 +1,5 @@
+G0-08 (v3): CA-X has a register row identifying covered parts and parts needing a separate decision
+  [OK ] CA-X status PENDING USER APPROVAL
+  [OK ] covered and separate parts listed
+  [OK ] D21 approval does not approve CA-X
+  [info] the CA-X DECISION itself remains pending (G0-10)

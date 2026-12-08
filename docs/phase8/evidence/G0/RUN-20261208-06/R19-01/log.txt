@@ -1,0 +1,10 @@
+R19-01: current documents = Revision 18 copies + exactly the declared edits (apply19.py --dry-run)
+PHASE8A_PREIMPLEMENTATION_DESIGN.md edits: 8 sha256: d140eff83bde10012ff302cb4d27c1ee3701f23bd2840f8087c1d0272abdf3b9 lines: 3631
+PHASE8A_DECISION_REGISTER.md edits: 5 sha256: 60f950a7aea0236a813aa54618d9a31711ebdb2593b0efc8cb2a695e8dc581c5 lines: 873
+I15_MEMBERSHIP_UPDATE_PROCEDURE.md edits: 2 sha256: 985661d8c7769547f15fc2bca7e9db0037d5d07180309ebe1bec334bd7177106 lines: 67
+DRY RUN OK
+  [OK ] applies cleanly; every anchor unique
+  [OK ] design: reproduced SHA-256 equals current -- d140eff83bde10012ff302cb4d27c1ee3701f23bd2840f8087c1d0272abdf3b9
+  [OK ] register: reproduced SHA-256 equals current -- 60f950a7aea0236a813aa54618d9a31711ebdb2593b0efc8cb2a695e8dc581c5
+  [OK ] I15: reproduced SHA-256 equals current -- 985661d8c7769547f15fc2bca7e9db0037d5d07180309ebe1bec334bd7177106
+  [OK ] I14 byte-identical to Revision 18 (D23/I14 requirements untouched)

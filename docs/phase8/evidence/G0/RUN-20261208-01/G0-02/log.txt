@@ -1,0 +1,6 @@
+G0-02: the D11/D18/G4 block in design 28.2 vs register Part 4 (byte comparison)
+design   block: 2312 chars, 34 lines, sha256 34595bb8d22019b4596982947c2a5cf2a4cc896bfb3e38691d23dd89e837a5a5
+register block: 2312 chars, 34 lines, sha256 34595bb8d22019b4596982947c2a5cf2a4cc896bfb3e38691d23dd89e837a5a5
+occurrences of the block start: design 1, register 1
+D18 rows in block: 13 (expected 13)
+RESULT: IDENTICAL

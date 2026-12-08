@@ -1,0 +1,9 @@
+G0-17 (new): repository scope - documentation only
+  [info] HEAD ef8d87d0c4c059590bb7dc66cad21d99e5149c23
+  [OK ] HEAD unchanged (no commit)
+  [OK ] no tracked file modified (git diff HEAD empty): no source, test, config, CI, model or dataset change
+  [OK ] all 150 working-tree entries are untracked files under docs/
+  [OK ] nothing staged
+  [info] ## claude/funny-tesla-tho6av...origin/claude/funny-tesla-tho6av
+  [OK ] AURA_SEALED_DATABASE_URL unset
+  [OK ] no forward-engine package (no implementation)

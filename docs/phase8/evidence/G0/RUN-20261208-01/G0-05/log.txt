@@ -1,0 +1,15 @@
+G0-05: documentation-correction checklist DC1-DC12 (completed in the documents?)
+  [OPEN] DC1: record the user's approvals (D4, D5+K=5, D26, D7, D8, D21, D24 incl. leaver rules, D27)
+  [OPEN] DC2: D21: reason-code list, trigger-list reconciliation, one category wording, committed-CA-exit cancellation
+  [OPEN] DC3: D24: T+1 in 7.1, anchored announcement proof, missing file -> VOID, ISIN rule, merger x-ref, 17.4->18.1, leaver rules, seeding
+  [OPEN] DC4: register D22 section superseded/consolidated
+  [OPEN] DC5: design 18.1 item 3 band reference (PREV_CL_PR) replaced by D29-T/D29-R
+  [OPEN] DC6: one controlling L1 / L2 (incl. SCENARIO) / L3 mapping
+  [OPEN] DC7: G1/G2 = T1-T11 + T13 documents; T12 in G3/G4; T0 operational
+  [OPEN] DC8: T0/I4 acceptance records TB2 (user-reported PASS) instead of 'still pending'
+  [OPEN] DC9: T13 vs G2 CI versions consistent (3.12 and 3.13)
+  [OPEN] DC10: CA-X status row in the register
+  [OPEN] DC11: I14 and I15 procedures drafted
+  [OPEN] DC12: lint pin, baseline record and CI matrix 3.12 + 3.13
+
+DC items done: 0/12. (Edits were not authorised; OPEN is the expected current state.)

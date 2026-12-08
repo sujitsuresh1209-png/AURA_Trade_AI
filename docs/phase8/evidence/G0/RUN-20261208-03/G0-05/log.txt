@@ -1,0 +1,15 @@
+G0-05 (v3): DC1-DC13 present in the documents (content checks)
+  [DONE] DC1 approvals transcribed
+  [DONE] DC2 D21 four clarifications
+  [DONE] DC3 D24 clarifications + leaver rules + 7.1
+  [DONE] DC4 D22 register section consolidated
+  [DONE] DC5 18.1 band reference
+  [DONE] DC6 L1/L2(SCENARIO)/L3 mapping
+  [DONE] DC7 T-scope
+  [DONE] DC8 TB2 recorded
+  [DONE] DC9 T13 CI 3.12 and 3.13
+  [DONE] DC10 CA-X register row
+  [DONE] DC11 I14/I15 drafts
+  [DONE] DC12 lint/CI proposal documented, config untouched
+  [DONE] DC13 E16 corrected
+DC done: 13/13

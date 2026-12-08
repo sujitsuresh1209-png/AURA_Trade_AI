@@ -1,0 +1,27 @@
+G0-15 (new): D25 audit list (authorisation of 2026-12-08, section 4)
+  [OK ] a1 D18 block (13 items, incl. 11 X = 3 and 12 Y = 5) byte-identical to Revision 16 in both documents
+  [OK ] a2 X and Y still listed as D18 items 11 and 12
+  [OK ] a3 register D18 status row unchanged (NOT APPROVED; INACTIVE)
+  [OK ] a4 every added line naming X = 3 / Y = 5 says unapproved (212 added lines scanned)
+  [OK ] b1 no active line presents BE-series exits as approved (26 BE lines scanned)
+  [OK ] b2 18.1 (D25-DC4) and 30.3 state BE-series exits unapproved
+  [OK ] c ### 17.7 byte-identical to Revision 16
+  [OK ] c ### 29.3 byte-identical to Revision 16
+  [OK ] c register D21 row byte-identical to Revision 16
+  [OK ] c register D21-RC row byte-identical to Revision 16
+  [OK ] c register CA-X row byte-identical to Revision 16
+  [OK ] c 18.1 D25-DC6: no kill-switch exception; integrity overrides
+  [OK ] d 3.3 (order lifecycle, K = 5 exemptions) byte-identical to Revision 16
+  [OK ] d 29.2 (leaver rules 1-4, K = 5 exemption, no-bypass list) identical to Revision 16 apart from the one declared annotation
+  [OK ] d register D5 row byte-identical to Revision 16
+  [OK ] d register D26 row byte-identical to Revision 16
+  [OK ] d 18.1 D25-DC3: defer not discard; rule 4 retries; K = 5 exemption
+  [OK ] e no added line grants or infers implementation, G1, PRODUCTION, broker or paper-trading authority
+  [OK ] f D25-DC1 written into 18.1/19.1
+  [OK ] f D25-DC2 written into 18.1/19.1
+  [OK ] f D25-DC3 written into 18.1/19.1
+  [OK ] f D25-DC4 written into 18.1/19.1
+  [OK ] f D25-DC5 written into 18.1/19.1
+  [OK ] f D25-DC6 written into 18.1/19.1
+  [OK ] f 30.2 lists D25-DC1..DC6 with locations
+  [OK ] g 'D25 itself is still PENDING' struck through, kept as history

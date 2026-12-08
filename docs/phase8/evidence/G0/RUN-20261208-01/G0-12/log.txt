@@ -1,0 +1,4 @@
+G0-12: inspection-baseline hashes of the Phase 8A documents (NOT a freeze; nothing committed)
+  7cf89f9b46112181b6e7165714cb0fde46089d798c64109c09b0b62c572689c2  docs/PHASE8A_PREIMPLEMENTATION_DESIGN.md  (279030 bytes, 3188 lines)
+  f8d1fe7c54ab8352728b6428344ce8d8f60a04594076ffb26bbacc7b6ab9d5d5  docs/PHASE8A_DECISION_REGISTER.md  (68204 bytes, 762 lines)
+  HEAD ef8d87d0c4c059590bb7dc66cad21d99e5149c23; documents tracked by git: no (untracked working-tree files)

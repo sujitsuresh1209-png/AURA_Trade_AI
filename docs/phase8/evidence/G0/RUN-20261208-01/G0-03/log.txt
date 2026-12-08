@@ -1,0 +1,96 @@
+G0-03: superseded rules still presented as active (search + context classification)
+  [UNMARKED         ] PREV_CL_PR as band basis | design:325 | ### 1.13 Official price-band sources (inspected 2026-12-07) | - The PR bundle's `pd` file also gives `PREV_CL_PR` and OHLC per symbol.
+  [UNMARKED         ] PREV_CL_PR as band basis | design:510 | ### 4.1 Pre-trade information versus post-session evidence | | **Post-session** | After T+1's close | `bh<T+1>.csv`; T+1 OHLC and `PREV_CL_PR` from the `pd` file or bhavcopy | Evidence that the security hit its 
+  [UNMARKED         ] PREV_CL_PR as band basis | design:517 | ### 4.2 Execution-feasibility rules (simulated fill at T+1's | - the price limits are `PREV_CL_PR × (1 ± b/100)`, using NSE's own previous close (from the official file, not computed);
+  [marked/historical] PREV_CL_PR as band basis | design:1022 | ## 10. Testing plan | | Price bands | `test_forward_bands.py` | Fixed-band limit from `PREV_CL_PR` blocks a buy at the upper limit; "No Band" plus `bh` H blocks a buy and L
+  [UNMARKED         ] PREV_CL_PR as band basis | design:1283 | ## 14. Execution and accounting review: realism and look-ahe | | E16 | Fixed-band limits use NSE's `PREV_CL_PR` | Official | None (known by T's evening) | — |
+  [UNMARKED         ] PREV_CL_PR as band basis | design:1620 | ### 18.1 D25: Classifying a member without a valid close | 3. Band evidence (section 4) using the row's official `PREV_CL_PR`.
+  [UNMARKED         ] PREV_CL_PR as band basis | design:2199 | ### 22.3 D29 investigation: price-band protection at the ope | | 1 Fixed band | `sec_list` band % (published by T's evening); NSE base price `PREV_CL_PR`; S's **open** | **Yes.** The band % and base price are set 
+  [marked/historical] PREV_CL_PR as band basis | design:2220 | ### 22.3 D29 investigation: price-band protection at the ope | | b. Base price | B_i,S = NSE's base price for S (`PREV_CL_PR`). It is set before the open, though read from S's file. It is cross-checked against T's
+  [UNMARKED         ] PREV_CL_PR as band basis | design:2297 | #### 23.2.1 Official evidence | | S10 | NSE bhavcopy (UDiFF) and the PR archive `Pd160625.csv` | 16 Jun 2025 | On the BAJFINANCE split plus bonus ex-date, `PREV_CL_PR` / `PrvsClsgPri
+  [UNMARKED         ] PREV_CL_PR as band basis | design:2357 | #### 23.2.4 Base price | | No corporate action with ex-date S | The official previous close of T (`PREV_CL_PR` / `PrvsClsgPric`). On every such member session it equals T's of
+  [marked/historical] PREV_CL_PR as band basis | design:3049 | ## 27. TB8: documentation consistency fix (Revision 14) | | 4.2 | Rules 1–4 (`PREV_CL_PR` limit; `bh`-based rules) | Marked superseded by D29-R and D29-T. The Revision 10 marker is retained |
+  [UNMARKED         ] 'Band evidence (section 4)' | design:1620 | ### 18.1 D25: Classifying a member without a valid close | 3. Band evidence (section 4) using the row's official `PREV_CL_PR`.
+  [marked/historical] same-session band-hit file (bh) used for fills | design:46 | # Phase 8A: Pre-Implementation Engineering Design | - D29 investigated (section 22): no band logic exists in the code; the design's `bh`-based rules are look-ahead, and the flag is uninterpretable for N
+  [marked/historical] same-session band-hit file (bh) used for fills | design:324 | ### 1.13 Official price-band sources (inspected 2026-12-07) | - Every NIFTY 50 constituent checked (for example RELIANCE, HDFCBANK, INFY, TCS and SBIN) shows **"No Band"**. They are derivatives-traded stocks with
+  [marked/historical] same-session band-hit file (bh) used for fills | design:379 | ### 2.2 Module structure (all new, under `src/aura/forward/` | | `bands.py` | Ingestion of the official band files, provenance, staleness, and per-security pre-trade and post-session band status. **[Superseded (TB
+  [UNMARKED         ] same-session band-hit file (bh) used for fills | design:510 | ### 4.1 Pre-trade information versus post-session evidence | | **Post-session** | After T+1's close | `bh<T+1>.csv`; T+1 OHLC and `PREV_CL_PR` from the `pd` file or bhavcopy | Evidence that the security hit its 
+  [marked/historical] same-session band-hit file (bh) used for fills | design:514 | ### 4.2 Execution-feasibility rules (simulated fill at T+1's | **[Superseded (TB8, Revision 14 documentation fix): rules 1–4 and the labelled limitation below are superseded. Rule 1's computed limit is replaced by
+  [marked/historical] same-session band-hit file (bh) used for fills | design:521 | ### 4.2 Execution-feasibility rules (simulated fill at T+1's | **Revision 10: rules 2–4 are UNDER REVIEW (D29, section 22.3). They use same-session information, and the `bh` flag is uninterpretable for dynamic-ban
+  [UNMARKED         ] same-session band-hit file (bh) used for fills | design:525 | ### 4.2 Execution-feasibility rules (simulated fill at T+1's | - the conservative approximation: a **buy** is unfilled if the security appears in `bh<T+1>` with **H**, and a **sell** is unfilled if it appears with
+  [UNMARKED         ] same-session band-hit file (bh) used for fills | design:526 | ### 4.2 Execution-feasibility rules (simulated fill at T+1's | 3. **Locked session** (open = high = low = close, the whole session at one price, and the security appears in `bh`): unfilled on the blocked side, for
+  [UNMARKED         ] same-session band-hit file (bh) used for fills | design:528 | ### 4.2 Execution-feasibility rules (simulated fill at T+1's | - if the band category for T+1, or the `bh<T+1>` file, is missing or fails validation, **no order executes at T+1's open**;
+  [marked/historical] same-session band-hit file (bh) used for fills | design:532 | ### 4.2 Execution-feasibility rules (simulated fill at T+1's | **Labelled limitation (reported with every fill decision).** `bh` says only that the band was hit *at some time during the day*, not when.
+  [marked/historical] same-session band-hit file (bh) used for fills | design:556 | ### 4.3 Ingestion and provenance | Staleness: **[Superseded (TB8, Revision 14 documentation fix): the three lines below are replaced by D29-T items 2–6 (24.1.3; 26.2) and D29-R item 6 (
+  [UNMARKED         ] same-session band-hit file (bh) used for fills | design:559 | ### 4.3 Ingestion and provenance | - a missing `bh<T+1>` makes executions at T+1 unfilled (rule 4).
+  [marked/historical] same-session band-hit file (bh) used for fills | design:768 | ### 6.5 C4: stale-data protection (SDP) | | Band-hit file `bh<S>` (post-session) | — | **Audit only. Never a prerequisite for execution.** Its absence never blocks a fill, and its content neve
+  [marked/historical] same-session band-hit file (bh) used for fills | design:778 | ### 6.5 C4: stale-data protection (SDP) | | Band data (post-session, execution) [SUPERSEDED] | `bh<T+1>` absent or invalid | No fills at T+1 (`UNFILLED_BAND_EVIDENCE_UNAVAILABLE`); orders carr
+  [marked/historical] same-session band-hit file (bh) used for fills | design:783 | ### 6.5 C4: stale-data protection (SDP) | - the post-session row made the same-session `bh` file an execution prerequisite, which is look-ahead (22.3).
+  [marked/historical] same-session band-hit file (bh) used for fills | design:1022 | ## 10. Testing plan | | Price bands | `test_forward_bands.py` | Fixed-band limit from `PREV_CL_PR` blocks a buy at the upper limit; "No Band" plus `bh` H blocks a buy and L
+  [marked/historical] same-session band-hit file (bh) used for fills | design:1120 | ### T5. Price-band ingestion and feasibility | | Acceptance | **D29-T:** `eq_band_changes_<S>` and the `sec_list` published after T's close, and `NSE_CM_security_<T>.csv.gz`, fetched after T's clos
+  [UNMARKED         ] same-session band-hit file (bh) used for fills | design:1123 | ### T5. Price-band ingestion and feasibility | | Failure | Any limit for a member not taken from `PricRg`; any fill when evidence is missing, invalid, late or unanchored; any use of S's high, low, 
+  [marked/historical] same-session band-hit file (bh) used for fills | design:1227 | ## 12. Dependencies and blockers | | **B8** | Dynamic-band feasibility can only be approximated from post-session `bh` data | None (documented limitation) | — **[Superseded (TB8, Revisi
+  [marked/historical] same-session band-hit file (bh) used for fills | design:1270 | ## 14. Execution and accounting review: realism and look-ahe | | E3 | Band rule uses `bh<T+1>`, which lists band hits **at any time during T+1** | Approximation: the timing of the hit is unknown | **Yes, post-sess
+  [marked/historical] same-session band-hit file (bh) used for fills | design:2200 | ### 22.3 D29 investigation: price-band protection at the ope | | 2 "No Band" (all 50 NIFTY members on 2026-12-03) | `bh<S>` `HIGH/LOW` flag: "securities which have hit their price bands **during the day**" (NSE re
+  [marked/historical] same-session band-hit file (bh) used for fills | design:2201 | ### 22.3 D29 investigation: price-band protection at the ope | | 3 Locked session | S's high, low and close, plus `bh<S>` | **No: look-ahead** |
+  [UNMARKED         ] same-session band-hit file (bh) used for fills | design:2202 | ### 22.3 D29 investigation: price-band protection at the ope | | 4 Missing evidence | Availability of `bh<S>` | **No:** depends on a post-session file |
+  [UNMARKED         ] same-session band-hit file (bh) used for fills | design:2223 | ### 22.3 D29 investigation: price-band protection at the ope | | e. Validity | The open must be valid (> 0). No other field of S (high, low, close, volume, `bh`) may be used for the fill decision. The open-within-
+  [marked/historical] same-session band-hit file (bh) used for fills | design:2224 | ### 22.3 D29 investigation: price-band protection at the ope | | f. Band-hit file | `bh<S>` is ingested as **audit only**. Fills on days the security appears in it are counted and reported. It never accepts or rej
+  [marked/historical] same-session band-hit file (bh) used for fills | design:2232 | ### 22.3 D29 investigation: price-band protection at the ope | 5. Removing the `bh` rejection removes an adverse bias, so slightly **more** fills may be simulated than under the withdrawn rule. That bias came from
+  [marked/historical] same-session band-hit file (bh) used for fills | design:2414 | #### 23.2.7 Revised D29 wording (superseded by 24.7) | > 5. **Only pre-open facts and the official open are used.** The session's high, low, close, volume and `bh` flags are **never** used to accept or rej
+  [marked/historical] same-session band-hit file (bh) used for fills | design:2723 | ### 24.7 Complete D29-R wording (Revision 12; replaces 23.2. | > 7. **Never used for the opening decision:** the session's high, low, close, volume and `bh`. `bh` is audit only.
+  [marked/historical] same-session band-hit file (bh) used for fills | design:2978 | ### 26.3 D29-R: Opening-fill price limits — CONDITIONALLY AP | 7. **Never used for the opening decision:** the session's high, low, close, volume or `bh` (`bh` is audit only).
+  [UNMARKED         ] same-session band-hit file (bh) used for fills | design:2994 | ### 26.3 D29-R: Opening-fill price limits — CONDITIONALLY AP | - The `bh`-based rules 2–4 of 4.2 (Revision 10 marker).
+  [marked/historical] same-session band-hit file (bh) used for fills | design:3038 | ## 27. TB8: documentation consistency fix (Revision 14) | 4. **`bh<S>`:** audit only, never a prerequisite for execution.
+  [UNMARKED         ] same-session band-hit file (bh) used for fills | design:3042 | ## 27. TB8: documentation consistency fix (Revision 14) | **Consistency sweep.** The terms searched were `bh`, `eq_band_changes`, `sec_list`, C4, opening fill, price band and pre-trade evidence.
+  [marked/historical] same-session band-hit file (bh) used for fills | design:3047 | ## 27. TB8: documentation consistency fix (Revision 14) | | 2, `bands.py` row | Post-session band status as an input | Marked: the files for S per D29-T and D29-R; `bh` audit only |
+  [marked/historical] same-session band-hit file (bh) used for fills | design:3049 | ## 27. TB8: documentation consistency fix (Revision 14) | | 4.2 | Rules 1–4 (`PREV_CL_PR` limit; `bh`-based rules) | Marked superseded by D29-R and D29-T. The Revision 10 marker is retained |
+  [UNMARKED         ] same-session band-hit file (bh) used for fills | design:3050 | ## 27. TB8: documentation consistency fix (Revision 14) | | 4.3 staleness | "`Last-Modified` before the close of T−1"; missing `bh` → unfilled | Marked: after T's close; anchored before 08:45 on S; `bh` has n
+  [UNMARKED         ] same-session band-hit file (bh) used for fills | design:3051 | ## 27. TB8: documentation consistency fix (Revision 14) | | **6.5 (C4)** | `eq_band_changes_<T>`; buy-only block; `bh` as an execution prerequisite | **Corrected** (above) |
+  [UNMARKED         ] same-session band-hit file (bh) used for fills | design:3052 | ## 27. TB8: documentation consistency fix (Revision 14) | | 10, test plan "Price bands" and "Stale data" | `bh` tests; T−1 staleness | Marked, with the required replacement test content |
+  [UNMARKED         ] same-session band-hit file (bh) used for fills | design:3053 | ## 27. TB8: documentation consistency fix (Revision 14) | | 12, blocker B8 | "approximated from post-session `bh`" | Marked |
+  [UNMARKED         ] same-session band-hit file (bh) used for fills | design:3055 | ## 27. TB8: documentation consistency fix (Revision 14) | | 14, E3 | The `bh<T+1>` band rule | Marked withdrawn |
+  [marked/historical] same-session band-hit file (bh) used for fills | design:3059 | ## 27. TB8: documentation consistency fix (Revision 14) | | Register, CA-X failure causes | "`bh` L, or a locked session (section 4.2)" → `BAND_BLOCKED` | Marked superseded; replacement row added (D29-R) |
+  [marked/historical] same-session band-hit file (bh) used for fills | design:3126 | ### 28.3 Corrections made | | A1 (label) | 11, task T5 | The `bh`-era "approximation label on every decision" is superseded. The only label kept is D29-R's opening-price modellin
+  [marked/historical] same-session band-hit file (bh) used for fills | register:32 | # Phase 8A: Decision Register (Revision 15: D11, D18 and G4  | - `bh` is audit only and never an execution prerequisite.
+  [marked/historical] same-session band-hit file (bh) used for fills | register:154 | ## Status of every decision | | D29 | Opening-fill price limits: per-session regime from the change file dated S plus the sec_list published after T's close, fetched and anchored b
+  [marked/historical] same-session band-hit file (bh) used for fills | register:381 | ### Failure causes (each recorded; no cash or share change) | | Lower band hit or locked **[SUPERSEDED (TB8): `bh` is audit only; see the next row]** | `bh` L, or a locked session (section 4.2) | `BAND_BLOCKED`. 
+  [marked/historical] same-session band-hit file (bh) used for fills | register:482 | ## D8: Mandatory risk controls (PENDING USER APPROVAL) | | C4 stale data | Inputs dated T and published by 06:30 IST; membership verified through T+1 (D24); per-security coverage (D25); clock offset ≤ 1 s. *
+  [marked/historical] eq_band_changes_<T> (pre-D29-T dating) | design:505 | ### 4.1 Pre-trade information versus post-session evidence | **[Superseded (TB8, Revision 14 documentation fix): for execution at S, the band-change file is `eq_band_changes_<S>` (dated S, published on T's eveni
+  [marked/historical] eq_band_changes_<T> (pre-D29-T dating) | design:509 | ### 4.1 Pre-trade information versus post-session evidence | | **Pre-trade** | By T's evening, for T+1 | `sec_list.csv` (fetched daily, stored with `Last-Modified`); `eq_band_changes_<T>.csv` | Band category per
+  [marked/historical] eq_band_changes_<T> (pre-D29-T dating) | design:777 | ### 6.5 C4: stale-data protection (SDP) | | Band data (pre-trade) [SUPERSEDED] | `sec_list` Last-Modified before T's close, or fetch failed; `eq_band_changes_<T>` absent | No new buys | Automa
+  [marked/historical] eq_band_changes_<T> (pre-D29-T dating) | design:781 | ### 6.5 C4: stale-data protection (SDP) | - the pre-trade row used `eq_band_changes_<T>` (the file for session T) instead of the file dated S;
+  [marked/historical] eq_band_changes_<T> (pre-D29-T dating) | design:3048 | ## 27. TB8: documentation consistency fix (Revision 14) | | 4.1 | `eq_band_changes_<T>` for T+1; post-session row | Marked: `eq_band_changes_<S>`; post-session row audit only |
+  [UNMARKED         ] eq_band_changes_<T> (pre-D29-T dating) | design:3051 | ## 27. TB8: documentation consistency fix (Revision 14) | | **6.5 (C4)** | `eq_band_changes_<T>`; buy-only block; `bh` as an execution prerequisite | **Corrected** (above) |
+  [marked/historical] eq_band_changes_<T> (pre-D29-T dating) | register:28 | # Phase 8A: Decision Register (Revision 15: D11, D18 and G4  | - `eq_band_changes_<S>` replaces `eq_band_changes_<T>`;
+  [marked/historical] 'exit two sessions before the ex-date' | register:369 | ### Scheduling (replaces "exit two sessions before the ex-da | ### Scheduling (replaces "exit two sessions before the ex-date")
+  [marked/historical] universe 'on T' (pre-D24 T+1) | design:830 | ### 7.1 Benchmark methodology (to freeze in `phase8a.toml` b | | Universe | NIFTY 50 point-in-time members (existing membership build) on T with a price on T. Excluded constituents (section 5, bands, risk) stay in
+  [UNMARKED         ] T1-T12 G1/G2 scope | design:1208 | ### T13. Deliverables and audit | | Dependencies | T1–T12 |
+
+Unmarked hits needing manual classification: 26
+    ('PREV_CL_PR as band basis', 'design', 325)
+    ('PREV_CL_PR as band basis', 'design', 510)
+    ('PREV_CL_PR as band basis', 'design', 517)
+    ('PREV_CL_PR as band basis', 'design', 1283)
+    ('PREV_CL_PR as band basis', 'design', 1620)
+    ('PREV_CL_PR as band basis', 'design', 2199)
+    ('PREV_CL_PR as band basis', 'design', 2297)
+    ('PREV_CL_PR as band basis', 'design', 2357)
+    ("'Band evidence (section 4)'", 'design', 1620)
+    ('same-session band-hit file (bh) used for fills', 'design', 510)
+    ('same-session band-hit file (bh) used for fills', 'design', 525)
+    ('same-session band-hit file (bh) used for fills', 'design', 526)
+    ('same-session band-hit file (bh) used for fills', 'design', 528)
+    ('same-session band-hit file (bh) used for fills', 'design', 559)
+    ('same-session band-hit file (bh) used for fills', 'design', 1123)
+    ('same-session band-hit file (bh) used for fills', 'design', 2202)
+    ('same-session band-hit file (bh) used for fills', 'design', 2223)
+    ('same-session band-hit file (bh) used for fills', 'design', 2994)
+    ('same-session band-hit file (bh) used for fills', 'design', 3042)
+    ('same-session band-hit file (bh) used for fills', 'design', 3050)
+    ('same-session band-hit file (bh) used for fills', 'design', 3051)
+    ('same-session band-hit file (bh) used for fills', 'design', 3052)
+    ('same-session band-hit file (bh) used for fills', 'design', 3053)
+    ('same-session band-hit file (bh) used for fills', 'design', 3055)
+    ('eq_band_changes_<T> (pre-D29-T dating)', 'design', 3051)
+    ('T1-T12 G1/G2 scope', 'design', 1208)

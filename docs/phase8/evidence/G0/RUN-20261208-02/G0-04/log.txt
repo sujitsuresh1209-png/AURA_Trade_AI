@@ -1,0 +1,20 @@
+G0-04 (v3, = v2 logic): 13 D18 parameters unapproved and inactive; no PRODUCTION profile
+  [OK ] design: D18 block 'NOT APPROVED and INACTIVE'
+  [OK ] register: D18 block 'NOT APPROVED and INACTIVE'
+  [OK ] register D18 status row
+  [OK ] 'p = 1%' never stated as approved
+  [OK ] 'd = 10%' never stated as approved
+  [OK ] 'κ = 25%' never stated as approved
+  [OK ] '5-session classification-snapshot staleness' never stated as approved
+  [OK ] 'λ = 4%' never stated as approved
+  [OK ] 'θ = 15%' never stated as approved
+  [OK ] 'θ_recover = θ − 5 pp' never stated as approved
+  [OK ] '06:30 IST' never stated as approved
+  [OK ] '1 s clock offset' never stated as approved
+  [OK ] '50% bhavcopy row-count' never stated as approved
+  [OK ] 'X = 3' never stated as approved
+  [OK ] 'Y = 5' never stated as approved
+  [OK ] '30-day dividend alert' never stated as approved
+  [OK ] reference/costs/broker_profiles.csv is not a PRODUCTION/risk profile
+  [OK ] src/aura/forward does not exist
+  [OK ] no PRODUCTION token in src/, experiments/, pyproject.toml, .github/

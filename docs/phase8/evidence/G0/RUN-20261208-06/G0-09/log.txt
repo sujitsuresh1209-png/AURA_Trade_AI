@@ -1,0 +1,5 @@
+G0-09 (v3): I14 and I15 procedures drafted (drafts; not yet reviewed by you)
+  [OK ] I14 draft exists
+  [OK ] I15 draft exists
+  [OK ] I14 marks D23-dependent elements PENDING; no signing procedure invented
+  [OK ] I15 covers seeding, VOID rule, anchored proof; review items marked

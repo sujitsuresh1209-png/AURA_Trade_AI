@@ -1,0 +1,3 @@
+R19-05: stale references - the conflict split still described as proposed, pending or awaiting confirmation
+  [info] verbatim 'Recorded user decisions' rows are excluded (history, quoted as written)
+Stale conflict-split references: 0

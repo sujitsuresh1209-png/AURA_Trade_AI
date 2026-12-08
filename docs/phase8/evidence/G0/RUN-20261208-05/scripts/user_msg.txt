@@ -1,0 +1,31 @@
+AURA Trade AI — Revision 19: D25 conflict-classification approval
+I explicitly approve the exact conflict-classification split proposed in Revision 18:
+
+* Mapping conflict → `TRANSITION_UNRESOLVED`.
+* Any other conflict → `MISSING_DATA`.
+* Both classifications are counted in `n_gap`.
+* Both classifications create an incident.
+
+Authorisation: Documentation-only update to record this approval.
+Requirements:
+
+1. Record my exact approval wording and date in the decision register.
+2. Update D25-DC1 in the design document to mark the detailed conflict-classification split as user-approved.
+3. Update directly affected procedure, test-plan and cross-reference documentation.
+4. Preserve the five-step evidence precedence order exactly.
+5. Preserve the rule that conflicting evidence cannot be silently resolved into an ordinary valid state.
+6. Keep X=3 and Y=5 unapproved and inactive D18 parameters.
+7. Keep BE-series exits unapproved and the BE-series close question open.
+8. Preserve D21, D24, D5/D26 and D29 restrictions.
+9. Keep D23/I14 approval-chain recording pending. Do not claim this approval is already in the immutable chain.
+10. Provide pre-edit copies, a reproducible edit script, exact diff, file hashes and focused audit logs.
+
+Strictly documentation only:
+
+* No source, test, configuration, CI, model, dataset or trading-logic changes.
+* No T-item implementation.
+* No production profile, broker connection or paper trading.
+* No commit, push, merge or deletion.
+* Do not modify any other pending decision.
+
+Stop after the update and report the exact changes and audit results for my review.

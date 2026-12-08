@@ -1,0 +1,543 @@
+--- docs/phase8/evidence/G0/RUN-20261208-03/pre_edit/docs/PHASE8A_PREIMPLEMENTATION_DESIGN.md	2026-12-08 05:23:41.367355603 +0000
++++ docs/PHASE8A_PREIMPLEMENTATION_DESIGN.md	2026-12-08 05:25:48.716685942 +0000
+@@ -6,6 +6,12 @@
+ - The sealed 2019–2022 dataset was not accessed.
+ - Nothing was committed or pushed.
+ 
++**Revision 17 (2026-12-08). Documentation only: your D25 approval recorded and clarifications D25-DC1–DC6 (section 30).**
++- D25 is **APPROVED (core)**, with your stated exclusions and clarifications: the five classes, mechanical evidence-based classification, the four counts, the trigger **forms** and the EQ full-exit evidence process.
++- **Not approved:** X = 3 and Y = 5 (D18 parameters; unapproved and inactive), and BE-series exits (D25-BE; they need TB5 evidence and your separate approval).
++- Clarifications D25-DC1–DC6 are written into 18.1 and 19.1, with cross-references in 5.3, 10, 17.3, 19.4, 20.3, 29.1, 29.2 and 29.6, the register and the I14/I15 drafts. (They are numbered D25-DC1…DC6 so they are not confused with the Revision 16 corrections DC1–DC13.)
++- No other decision or status changed. No threshold activated. This is not G1 approval. Nothing implemented, committed or pushed.
++
+ **Revision 16 (2026-12-08). Documentation only: your approvals recorded and corrections DC1–DC13 (section 29).**
+ - Your approvals are written in, with their scope and dependencies: D4, D5 (K = 5) with D26, D7, D8, D21 option (b), D24 (with its six clarifications, genesis seeding and the four leaver-exit rules) and D27. Your new **D5/D24 clarification** is also recorded: index-leaver exits are exempt from the K = 5 expiry.
+ - **Corrections DC1–DC13:**
+@@ -625,7 +631,7 @@
+ For each member it calls the existing `_prices_for_security(..., allow_discontinuities=False, allow_unverified=False)`.
+ - `UnverifiedAdjustmentError` or `PriceDiscontinuityError` for one security marks **that security** RESTRICTED (excluded, exit if held) and is recorded. It does not stop the session.
+ - Membership verification remains a **whole-universe** check: an unverified membership refuses the session.
+-- *Revision 4 (D25, pending):* price coverage is checked **per security**. A member without a price is `NO_PRICE` for that session. If ≥ 3 members have no price, the decision is VOID (C4). A whole-universe coverage check would VOID every session during a single suspension. The historical `check_universe` keeps its whole-range coverage check, unchanged.
++- *Revision 4 (D25, pending; **[Revision 17: D25 core APPROVED 2026-12-08 (section 30); the value 3 stays an unapproved, inactive D18 parameter]**):* price coverage is checked **per security**. A member without a price is `NO_PRICE` for that session. If ≥ 3 members have no price, the decision is VOID (C4). A whole-universe coverage check would VOID every session during a single suspension. The historical `check_universe` keeps its whole-range coverage check, unchanged.
+ - `guard_price_access` is called first, and the sealed period stays unreachable.
+ 
+ This adds one `ALLOWED` entry to the architecture test:
+@@ -1035,7 +1041,7 @@
+ | Area | Test file | Key cases |
+ |---|---|---|
+ | Session-by-session execution | `test_forward_session.py` | Orders decided at T fill only at T+1's open; nothing fills at T's close; sells before buys; whole shares; carry-over and expiry (D5); equivalence with `Engine.run` (section 3.7) **[Revision 16: the expiry at K = 5 applies to ordinary carried orders only. CA exits and index-leaver exits are retried past K (D5/D24 clarification), and an exempt exit still never fills without valid evidence. The `Engine.run` equivalence uses the same universe for both engines (7.1)]** |
+-| Point-in-time membership and leaver exits (D24) | `test_forward_membership.py` | **[Added, Revision 16]** G2-MEM-01 universe at T = members effective at T+1 as known at T's cut-off (add and remove boundaries); G2-MEM-02/03 announcement before or after the cut-off, with the anchored fetch time as proof; G2-MEM-04 missing constituent file → VOID; G2-MEM-05 file and table mismatch → VOID; G2-MEM-06 rename with the same ISIN keyed by `security_id`; G2-MEM-07 ISIN change verified or unverified (D25 classes, pending); G2-MEM-08 pre-listing constituent (D25 PRE_LISTING, pending; CA-X pending); **G2-MEM-09** rule 1: removal known before the previous session's cut-off → sell at the open of the last member session; **G2-MEM-10** rule 2: late announcement before the effective date → sell at the first feasible open after discovery; **G2-MEM-11** rule 3: discovery after the effective date → `MEMBERSHIP_LATE`, earlier decisions byte-identical, sell at the first feasible open after discovery; **G2-MEM-12** rule 4: an exit failing for a missing price, band limit (D29-R) or liquidity (D6) is retried each session **past K = 5** and **never expires**, while VOID sessions, an active kill switch and missing evidence still block it (no bypass); G2-MEM-13 the shadow model uses the same universe; G2-MEM-14 genesis seeding verified against the constituent file, with a mismatch refusing genesis |
++| Point-in-time membership and leaver exits (D24) | `test_forward_membership.py` | **[Added, Revision 16]** G2-MEM-01 universe at T = members effective at T+1 as known at T's cut-off (add and remove boundaries); G2-MEM-02/03 announcement before or after the cut-off, with the anchored fetch time as proof; G2-MEM-04 missing constituent file → VOID; G2-MEM-05 file and table mismatch → VOID; G2-MEM-06 rename with the same ISIN keyed by `security_id`; G2-MEM-07 ISIN change verified or unverified (D25 classes, ~~pending~~ **[Revision 17: approved 2026-12-08; precedence per 18.1, D25-DC1]**); G2-MEM-08 pre-listing constituent (D25 PRE_LISTING, ~~pending~~ **[Revision 17: approved 2026-12-08; a leaver exit is deferred, not discarded, D25-DC3]**; CA-X pending); **G2-MEM-09** rule 1: removal known before the previous session's cut-off → sell at the open of the last member session; **G2-MEM-10** rule 2: late announcement before the effective date → sell at the first feasible open after discovery; **G2-MEM-11** rule 3: discovery after the effective date → `MEMBERSHIP_LATE`, earlier decisions byte-identical, sell at the first feasible open after discovery; **G2-MEM-12** rule 4: an exit failing for a missing price, band limit (D29-R) or liquidity (D6) is retried each session **past K = 5** and **never expires**, while VOID sessions, an active kill switch and missing evidence still block it (no bypass); G2-MEM-13 the shadow model uses the same universe; G2-MEM-14 genesis seeding verified against the constituent file, with a mismatch refusing genesis |
+ | Accounting invariants | `test_forward_accounting.py` | Cash and share reconciliation including CA entries; a deliberately corrupted state raises `AccountingError` and halts; state rebuild from the chain equals the stored state |
+ | Transaction costs | `test_forward_costs.py` | Itemised costs equal `CostModel` for each fill; same-day aggregation; DP charged once per security per day; independent reference (`tests/cost_reference.py`) |
+ | Corporate-action exclusions | `test_forward_eligibility.py` | Unresolved event: excluded from buys from `known_by`; held position exits at the open before the ex-date; late discovery; held through the ex-date and valued conservatively; verified split adjusts shares; record date only counts as unresolved; no ratio is ever invented; audit rows |
+@@ -1451,7 +1457,7 @@
+   - The correction is a new record applied from the next decision.
+   - An impact note lists the affected sessions, and the results report them.
+   - Never retroactive.
+-- **Demerger pre-listing constituents** (NSE keeps the spun-off company in the index before it lists): a member with no price. ~~It is handled as `NO_PRICE` (17.4)~~ **[Revision 16, DC3 / 9(f): section 18 governs. It is the D25 class PRE_LISTING (18.1, D25 pending), which doesn't count toward the VOID count, with its entitlement unvalued until listing.]** It receives entitlement via CA-X (pending) and D27 (approved).
++- **Demerger pre-listing constituents** (NSE keeps the spun-off company in the index before it lists): a member with no price. ~~It is handled as `NO_PRICE` (17.4)~~ **[Revision 16, DC3 / 9(f): section 18 governs. It is the D25 class PRE_LISTING (18.1, ~~D25 pending~~ **[Revision 17: D25 core APPROVED 2026-12-08]**), which doesn't count toward the VOID count, with its entitlement unvalued until listing.]** It receives entitlement via CA-X (pending) and D27 (approved).
+ - **Theoretical reference:** NSE's index applies its own changes; nothing to do.
+ - **Shadow model:** uses the same point-in-time membership.
+ - **Rehearsal:** replays use membership known later, which is look-ahead. Acceptable only because rehearsal has no metrics (E13).
+@@ -1460,7 +1466,7 @@
+ 1. **Timing (9(a)):** the universe at decision T is the members effective at **T+1**, as known at T's cut-off. Design 7.1 is corrected to match.
+ 2. **Proof of announcement (9(b)):** a change counts as known only from the system's own **anchored fetch time** of the press release or constituent file, the same principle as D29-T. HTTP `Last-Modified` is not proof. A change first fetched after T's cut-off is a **late discovery**: decision T stands, and the change applies from the next decision.
+ 3. **Missing constituent file (9(c)):** if the constituent file for the decision is missing, invalid or unanchored, the session is **VOID** (C4). There is no fallback to an earlier file and no new parameter.
+-4. **ISIN changes (9(d)):** membership continues on the same `security_id` only when the ISIN change is verified (D25 class TRANSITION_RESOLVED). Otherwise the member is TRANSITION_UNRESOLVED. These class names are D25's, and D25 is **PENDING**.
++4. **ISIN changes (9(d)):** membership continues on the same `security_id` only when the ISIN change is verified (D25 class TRANSITION_RESOLVED). Otherwise the member is TRANSITION_UNRESOLVED. These class names are D25's, and ~~D25 is **PENDING**~~ **[Revision 17: D25 core APPROVED 2026-12-08 (section 30); identifier mapping and evidence precedence in 18.1 (D25-DC1)]**.
+ 5. **Mergers and demergers (9(e)):** the index removal date, the parent's exit and the entrant's first date come from the NSE Indices change press release. The parent's exit follows the leaver rules below. Any corporate-action exit or entitlement follows CA-X (**PENDING**) and D27 (approved). The entrant is eligible from its effective date.
+ 6. **Section reference (9(f)):** pre-listing constituents point to 18.1 (corrected above).
+ 7. **Genesis seeding and verification (9(h)):**
+@@ -1655,20 +1661,50 @@
+ 
+ **Classification.** It is done mechanically from evidence published by T's cut-off, hashed and stored. The operator cannot reclassify after the cut-off to rescue a session.
+ 
++**[Revision 17: D25 core APPROVED (2026-12-08; section 30). Clarifications D25-DC1, D25-DC2 and D25-DC5 follow.]**
++
++**Identifier mapping (D25-DC1).** Before classification, each current member (M_T, D24) is resolved by `security_id` to its known ISIN and symbol. The sources are the membership table (D24) and the symbol-change and ISIN-change circulars, or verified CA records, published by T's cut-off. Rows are matched by ISIN or `security_id`, never by today's symbol alone.
++- A member with exactly one valid row under its known identifiers is **priced**. It has no D25 class and counts nowhere.
++- Every other member receives **exactly one** class, by the first matching step below.
++
++**Evidence precedence (D25-DC1).** The first step that matches decides the class:
++1. **TRANSITION_RESOLVED:** exactly one valid row exists under an identifier mapped from the member by evidence published by the cut-off, and that row is mapped to no other member.
++2. **PRE_LISTING:** the NSE Indices inclusion notice names the member, and the exchange's files show it is not yet listed.
++3. **SUSPENDED:** official suspension evidence published by the cut-off is in force at T (D25-DC2), and no exchange file for T shows the security trading.
++4. **TRANSITION_UNRESOLVED:** no valid row under the known identifiers, and a rename or ISIN change is suspected but not evidenced. Also any ambiguous mapping: two candidate rows for one member, or one row mapped to two members.
++5. **MISSING_DATA:** every other case. This includes an invalid row, and a suspension contradicted by the exchange's files.
++
++**Conflicting evidence fails closed.** If the evidence supports two classes in a way these steps do not settle, the member takes the class that counts in n_gap: TRANSITION_UNRESOLVED for a mapping conflict, MISSING_DATA otherwise. An incident is raised.
++
++**Suspension evidence must be in force (D25-DC2).** SUSPENDED is excused only while valid official suspension evidence is in force at T. In either of these cases, while our price row is missing, the member is **MISSING_DATA** for that session:
++- the exchange's files for T show the security has resumed trading;
++- the suspension evidence has been withdrawn or has lapsed.
++
++**Immutability (D25-DC5).** At T's cut-off, the following are written into the session's record and anchored with it:
++- each member's class;
++- its evidence references and hashes;
++- the four counts (19.1).
++
++After the cut-off they are **immutable**:
++- No reclassification in either direction, whether to rescue a session or otherwise.
++- Evidence published later never changes T's classes, counts or validity.
++- A later finding is recorded as a new linked incident record, with an impact note, and affects only later decisions.
++- Session evidence is append-only, like every chain record.
++
+ | Class | Definition | Required evidence | Counts toward the missing-data VOID count? |
+ |---|---|---|---|
+ | **TRANSITION_RESOLVED** | A symbol rename (same ISIN), or an ISIN change from a verified corporate action, where the security's row exists under its new identifier | NSE symbol-change or ISIN-change circular, or a verified CA record, mapped by `security_id` | **No.** It is not missing: the price is taken from the mapped row |
+ | **TRANSITION_UNRESOLVED** | No row under the known identifiers, and a rename or ISIN change is suspected but not evidenced | — | **Yes** (fail closed; our mapping fault, so an operational class) |
+ | **PRE_LISTING** | A demerged entity included in the index before its listing (for example JIOFIN in 2023, KWIL in 2025–26) | NSE Indices notice of inclusion, plus no listing yet | **No.** Not yet eligible to trade |
+-| **SUSPENDED** | Trading suspended by the exchange | NSE suspension circular, or the exchange's suspended-securities list, published by the cut-off | **No**, if evidenced. Without evidence it is MISSING_DATA |
++| **SUSPENDED** | Trading suspended by the exchange | NSE suspension circular, or the exchange's suspended-securities list, published by the cut-off | **No**, if evidenced. Without evidence it is MISSING_DATA. **[Revision 17, D25-DC2: only while the evidence is in force at T. If the exchange shows trading resumed, or the evidence is withdrawn or lapsed, and our row is missing, it is MISSING_DATA]** |
+ | **MISSING_DATA** | Expected to trade (listed, not suspended, mapped) but no valid row, or an invalid row (close ≤ 0 or outside [low, high]) | — | **Yes** |
+ 
+ **Rules:**
+ - **missing_count** = MISSING_DATA + TRANSITION_UNRESOLVED.
+   - missing_count ≥ 3 → **VOID**.
+   - 1–2 → session valid, plus an incident.
+-  - The value 3 is an unapproved D18 parameter.
+-- **Safeguard against over-explaining:** if PRE_LISTING + SUSPENDED members ≥ 5 at once (proposed), raise an incident and a validity review. This does not VOID the session. It exists so that many "explained" gaps cannot hide a data fault.
++  - The value 3 is an unapproved D18 parameter. **[Revision 17: the form (n_gap ≥ X → VOID) is approved with D25. X = 3 stays an unapproved, inactive D18 parameter.]**
++- **Safeguard against over-explaining:** if PRE_LISTING + SUSPENDED members ≥ 5 at once (~~proposed~~ **[Revision 17: the form n_excused + n_prelist ≥ Y → incident and validity review, never VOID, is approved with D25 (19.1). Y = 5 stays an unapproved, inactive D18 parameter]**), raise an incident and a validity review. This does not VOID the session. It exists so that many "explained" gaps cannot hide a data fault.
+ - **Evidence for 17.4:** under these classes, the 972 accepted sessions show missing_count = 0 throughout (renames → TRANSITION_RESOLVED; demerger entities → PRE_LISTING). This is inferred from the symbol and date matching in 17.4; the circulars were not re-fetched in this pass.
+ 
+ **Effect on each class:**
+@@ -1676,12 +1712,23 @@
+ | Class | Session validity | Eligibility (D20: weight stays cash) | Valuation |
+ |---|---|---|---|
+ | TRANSITION_RESOLVED | Unaffected | Normal | Mapped row's close |
+-| PRE_LISTING | Unaffected | Not tradable: no orders. From listing, normal rules | Entitlement **unvalued (zero)** in both equity measures until listing (CA-X conservative rule) |
+-| SUSPENDED | Unaffected | No buys or trims. Exits recorded `NOT_TRADABLE` each session until a valid row reappears | Last valid close, stale (18.4) |
++| PRE_LISTING | Unaffected | Not tradable: no orders. From listing, normal rules. **[Revision 17, D25-DC3: an outstanding exit obligation is deferred, not discarded (below)]** | Entitlement **unvalued (zero)** in both equity measures until listing (CA-X conservative rule) |
++| SUSPENDED | Unaffected | No buys or trims. Exits recorded `NOT_TRADABLE` each session until a valid row reappears. **[Revision 17, D25-DC3: `NOT_TRADABLE` defers the exit; it never discards it (below)]** | Last valid close, stale (18.4) |
+ | MISSING_DATA / TRANSITION_UNRESOLVED | Counted (≥ 3 → VOID) | No buys or trims. Full exits may be committed (below) | Last valid close, stale (18.4) |
+ 
+ **Full exit when T's close is unavailable.** The quantity of a full exit is the ledger holding, so no price is needed to *commit* it. For index exits and CA-X exits:
+ - **Commit at T:** allowed for MISSING_DATA and TRANSITION_UNRESOLVED (the security is presumed trading). Not committed for SUSPENDED or PRE_LISTING, which are recorded `NOT_TRADABLE`.
++- **[Revision 17, D25-DC3: `NOT_TRADABLE` and D24 leaver exits.]**
++  - **`NOT_TRADABLE` defers an outstanding exit; it never discards it.** An index-leaver exit (D24 rules 1–4) that cannot be committed because the security is SUSPENDED or PRE_LISTING stays an open obligation. It is recorded `NOT_TRADABLE` in each session's record.
++  - It is committed by the first decision at which the class no longer blocks a commit, for the next feasible open. Failed attempts are then retried under rule 4 until the exit is filled.
++  - It stays exempt from the K = 5 expiry (D5/D24 clarification), so deferred sessions never end it.
++  - After the effective date the security leaves M_T, so it no longer enters n_gap, n_excused or n_prelist. While held, it stays in n_stale, and its exit obligation stays open.
++  - No fill is invented, and no constraint is bypassed. Every attempt still needs:
++    - the fill evidence below (items 1–3), in series EQ only (item 4; D25-DC4);
++    - the liquidity cap (D6);
++    - a non-VOID session (C4, D11);
++    - the kill-switch rules: index-leaver exits are cancelled under any kill switch and re-committed by the first decision after release (29.2).
++  - CA exits are unchanged. Their own rules are CA-X (pending).
+ - **Fill at T+1 only on this evidence:**
+   1. The security's row in the T+1 official bhavcopy, mapped by ISIN or `security_id`.
+   2. A valid open (> 0, within that row's [low, high]).
+@@ -1692,10 +1739,24 @@
+      - fail closed when any file is missing, invalid, late or unanchored;
+      - `bh` audit only (26.2, 26.3).
+ 
+-     D25 itself is still **PENDING**.
++     ~~D25 itself is still **PENDING**.~~ **[Revision 17: D25 core APPROVED 2026-12-08, including this EQ full-exit evidence process (section 30).]**
+   4. Series: EQ; or **BE (trade-for-trade, compulsory delivery) for exits only — proposed, not yet approved**.
++
++     **[Revision 17, D25-DC4.]**
++     - **EQ exits** are within the approved D25 scope.
++     - **BE-series exits are not approved.** They are excluded from D25 (D25-BE, B8) and need TB5 evidence and your separate approval.
++     - Until then, an exit whose only T+1 row is in series BE is not filled. It stays open and is retried (D25-DC3).
++     - The D29 limit source reads `PricRg` for series EQ or BE (26.2, 26.3). That is evidence handling only, not an approval of BE exits.
+ - **Never** a fill at the close, last traded price, VWAP, an earlier price or an estimate. Without that evidence the exit stays unfilled and is retried.
+ 
++**D25 overrides none of the following (Revision 17, D25-DC6).** D25 cannot override or relax them, or create an exception to them:
++- **D21 integrity restrictions.** Integrity triggers always override. D25 creates no kill-switch exception (17.7, 29.3).
++- **D29 evidence.** The D29-T/D29-R price and band evidence, including the one-tick test and fail-closed handling (26.2, 26.3).
++- **D5 and D26.** The carry-over rules, including K = 5 and its exemptions, and supersession (29.2).
++- **D24.** Point-in-time membership and the leaver-exit rules 1–4 with their constraints (17.3, 29.2).
++
++Where D25 appears to conflict with one of these, the other rule governs, and an incident is raised.
++
+ ### 18.2 D28: Settlement, separated into regulation and broker policy
+ 
+ **Layer 1: market rules.** These are what the simulation models as facts.
+@@ -1865,7 +1926,7 @@
+ 
+ **Resolution.** *Stale* is a **valuation state of a holding**. It is never a validity class. Session validity depends **only** on the D25 class of each current index member. The 17.9 sentence is withdrawn.
+ 
+-**Four counts per decision session T.** M_T is the set of current members (point-in-time, D24); H_T is the set of holdings. Each member has exactly one D25 class (18.1).
++**Four counts per decision session T.** M_T is the set of current members (point-in-time, D24); H_T is the set of holdings. Each member has exactly one D25 class (18.1). **[Revision 17, D25-DC1: this means each member without a valid row under its known identifiers. A member priced under its known identifiers has no class and counts nowhere. The mapping and the evidence precedence are in 18.1.]**
+ 
+ | Count | Definition | Triggers |
+ |---|---|---|
+@@ -1882,9 +1943,10 @@
+   - A held member with a gap is in n_gap and n_stale.
+   - A held suspended member is in n_excused and n_stale.
+   - A held non-member without a price is in n_stale only, plus an incident.
+-- **Evidence expiry.** A suspension stays "excused" only while its evidence stands. If the security reappears in the exchange's files but our row is missing, it becomes MISSING_DATA that day.
++- **Evidence expiry.** A suspension stays "excused" only while its evidence stands. If the security reappears in the exchange's files but our row is missing, it becomes MISSING_DATA that day. **[Revision 17, D25-DC2: SUSPENDED is excused only while valid official suspension evidence is in force at T. It is MISSING_DATA when the exchange's files show trading resumed, or when the evidence is withdrawn or lapsed.]**
+ - **All four counts are stored in every session's record and reported.**
+-- Both thresholds (3 and 5) are D18 parameters: **unapproved**.
++- **[Revision 17, D25-DC5] Immutable after T's cut-off.** The classes, their evidence hashes and all four counts are anchored with the session record and never changed afterwards. Later evidence is recorded as a new linked incident record. Session evidence is append-only (18.1).
++- Both thresholds (3 and 5) are D18 parameters: **unapproved**. **[Revision 17: D25 approves the trigger forms (≥ X → VOID; ≥ Y → incident and validity review). X = 3 and Y = 5 stay unapproved and inactive (28.2 items 11 and 12).]**
+ 
+ **Example:**
+ - Members: 1 suspended (evidenced, held), 1 pre-listing, 2 MISSING_DATA (one held).
+@@ -2011,7 +2073,7 @@
+ | D22 | Stale valuation, risk equity, attribution, disclosure (18.4, 19.2) |
+ | D23 | Approval records and the amendment rules |
+ | D24 | Point-in-time membership |
+-| D25 | Classes, and the separation of counts and triggers (18.1, 19.1); not the BE item |
++| D25 | Classes, and the separation of counts and triggers (18.1, 19.1); not the BE item. **[Revision 17: APPROVED (core), 2026-12-08 (section 30). The BE item and the values X and Y are not approved]** |
+ | D27 | Fractional entitlements |
+ | D28 | Settlement ledger, reservations, calendar transition, fail-closed rules (18.2, 19.3) |
+ 
+@@ -2019,7 +2081,7 @@
+ - D1 final confirmation at freeze.
+ - D9 classification methodology (effective date not verified). C1 stays inactive.
+ - D12 total-return index.
+-- D25 BE-series exits (B8).
++- D25 BE-series exits (B8). **[Revision 17: still pending; excluded from the D25 approval. Needs TB5 evidence and your separate approval.]**
+ - D28 settlement-calendar source.
+ - D23 whether you sign.
+ - Broker assumptions B1–B10: unverified, non-blocking.
+@@ -2091,7 +2153,7 @@
+ 
+ - **D25 thresholds.**
+   - The VOID trigger (n_gap ≥ 3) and the review trigger (n_excused + n_prelist ≥ 5) are D18 parameters: **unapproved and inactive**.
+-  - Approving D25 approves the classes, the counts and the form of the triggers. **It does not approve the numbers 3 or 5.**
++  - Approving D25 approves the classes, the counts and the form of the triggers. **It does not approve the numbers 3 or 5.** **[Revision 17: D25 was approved on exactly this basis (2026-12-08). The numbers 3 and 5 remain unapproved and inactive.]**
+   - Before approval, these exist only as test fixtures, rehearsal drills and SCENARIO runs.
+ - **D28 broker assumptions B1–B10.** All **UNVERIFIED** for any broker, and labelled so in every report. Approving D28 approves the conservative modelling choices, not any claim about broker behaviour.
+ - **D8 cannot activate a threshold.** Approving D8 approves the specification, the mandatory status and the test layering only.
+@@ -3235,7 +3297,7 @@
+ | D26 | **APPROVED** (2026-12-07, with D5) | A new decision supersedes a carried order (`SUPERSEDED`); never two live orders for one security |
+ | D6 | DESIGN APPROVED (2026-12-07; unchanged) | Implementation and permanent repository tests (T-D6-ORDER, TB1) pending; **p = 1% UNAPPROVED (D18)** |
+ | D7 | **APPROVED** (2026-12-07) | ATR stop and 0.5% per-trade risk do not act on the paper portfolio |
+-| D8 | **APPROVED** (2026-12-07) | C1–C5 specifications, their mandatory status before the official start, and the L1/L2/L3 testing and activation layers (SCENARIO is part of L2; 17.6). **No D18 value approved or activated.** Dependencies restrict completion, not the approval: D21 (approved), D24 (approved), D25 (pending), D9 methodology (pending), D10 refinement (pending) |
++| D8 | **APPROVED** (2026-12-07) | C1–C5 specifications, their mandatory status before the official start, and the L1/L2/L3 testing and activation layers (SCENARIO is part of L2; 17.6). **No D18 value approved or activated.** Dependencies restrict completion, not the approval: D21 (approved), D24 (approved), D25 (pending; **[Revision 17: core APPROVED 2026-12-08; BE-series exits pending]**), D9 methodology (pending), D10 refinement (pending) |
+ | D21 | **APPROVED, option (b) with the integrity override** (2026-12-08) | Four clarifications written in (17.7). The list of reason codes (D21-RC) is **pending**, with no entries. **CA-X is not approved** |
+ | D24 | **APPROVED** (2026-12-08) | T+1 universe as known at T's cut-off; missing constituent file → VOID; six clarifications; genesis seeding and verification; forward-only late discovery; leaver rules 1–4 (17.3) |
+ | D27 | **APPROVED** (2026-12-07) | Floor to whole shares; residue recorded as unrecognised fractional entitlement |
+@@ -3259,7 +3321,7 @@
+ 
+ **What the exemption does not change.** It removes only the expiry. All of the following still apply to every attempt:
+ - valid T+1 evidence: bhavcopy row, valid open, D29-T/D29-R band evidence with the one-tick test, file hashes;
+-- D25 commit rules: suspended or pre-listing members are recorded `NOT_TRADABLE` and retried (D25 pending);
++- D25 commit rules: suspended or pre-listing members are recorded `NOT_TRADABLE` and retried (~~D25 pending~~ **[Revision 17: D25 core APPROVED 2026-12-08. `NOT_TRADABLE` defers a leaver exit and never discards it (18.1, D25-DC3)]**);
+ - the liquidity cap (D6; p unapproved);
+ - VOID sessions commit nothing (C4, D11);
+ - the kill switch: index-leaver exits are **not** covered by the D21 carve-out, so they are cancelled under any kill switch and re-committed by the first decision after release;
+@@ -3318,7 +3380,7 @@
+ ### 29.6 Unchanged and still open
+ 
+ **Pending your decision:**
+-- D25 (classes, counts, trigger forms);
++- ~~D25 (classes, counts, trigger forms);~~ **[Revision 17: D25 core APPROVED 2026-12-08 (section 30)]**
+ - D22;
+ - D28 (and the calendar source, TB6);
+ - D10 refinement and F2;
+@@ -3334,7 +3396,7 @@
+ 
+ **Waiting on evidence:**
+ - D9 methodology (TB4);
+-- D25-BE (TB5);
++- D25-BE (TB5); **[Revision 17: still unapproved. Excluded from the D25 approval; needs TB5 evidence and your separate approval]**
+ - D12.
+ 
+ **Explicitly not approved:**
+@@ -3344,6 +3406,105 @@
+ 
+ **G0 is not complete.** Pending decisions, evidence-dependent items and the frozen design reference remain.
+ 
++## 30. Revision 17: D25 core approval recorded; clarifications D25-DC1–DC6
++
++This section is documentation only, done under your authorisation of 2026-12-08. It does two things:
++- records your D25 decision;
++- makes the six clarifications identified in the D25 decision review.
++
++**It approves nothing else, activates no threshold and is not G1 approval.**
++- The clarifications are numbered **D25-DC1 to D25-DC6**, so they are not confused with the Revision 16 corrections DC1–DC13.
++- No approval record, signature or identifier is created (D23 pending).
++
++### 30.1 The decision recorded
++
++Your text: "D25 — APPROVE CORE D25 with the stated exclusions and clarifications." The full scope is quoted verbatim in the register, under "Recorded user decisions".
++
++| # | Approved scope | Where it is written |
++|---|---|---|
++| 1 | Five classes: TRANSITION_RESOLVED, TRANSITION_UNRESOLVED, PRE_LISTING, SUSPENDED, MISSING_DATA | 18.1 |
++| 2 | Mechanical, evidence-based classification from information published by T's cut-off; evidence hashed and stored; no retrospective reclassification to rescue a session | 18.1 (with D25-DC1, D25-DC5) |
++| 3 | Four counts: n_gap, n_excused, n_prelist, n_stale | 19.1 |
++| 4 | Trigger **forms**: n_gap ≥ X → VOID; n_excused + n_prelist ≥ Y → incident and validity review, never automatic VOID; n_stale has no session-validity effect | 18.1, 19.1 |
++| 5 | X = 3 and Y = 5 stay **unapproved D18 parameters**, not activated and not shown as approved | 28.2 items 11 and 12 (unchanged); 18.1, 19.1, 20.3 annotations |
++| 6 | EQ full-exit evidence process: commit without T's close; fill only on a valid T+1 official price, identifier mapping, opening-price and band evidence; no estimated, stale or substituted execution price | 18.1 "Full exit when T's close is unavailable" |
++| 7 | BE-series exits **excluded**: proposed, needing TB5 evidence and your separate approval | 18.1 item 4 (D25-DC4); 19.4 B; 29.6; register D25-BE |
++| 8 | D24 point-in-time membership and all approved leaver-exit rules preserved, including the K = 5 expiry exemption | 17.3, 29.2 (unchanged) |
++| 9 | `NOT_TRADABLE` defers an outstanding D24 leaver exit; it does not discard it | 18.1 (D25-DC3); 29.2 annotation; I15 step 5 |
++| 10 | D21 integrity override and all execution-evidence restrictions preserved; no kill-switch exception | 18.1 (D25-DC6); 17.7, 29.3 (unchanged) |
++
++### 30.2 Clarifications D25-DC1–DC6
++
++| # | Clarification | Where |
++|---|---|---|
++| D25-DC1 | Identifier mapping (by `security_id` and ISIN, from D24 records and circulars published by the cut-off) and a five-step evidence precedence, so each unpriced member gets exactly one class. A priced member has no class. Conflicting evidence fails closed to a class counted in n_gap, with an incident | 18.1 "Identifier mapping", "Evidence precedence"; 19.1 note; 17.3 item 4 annotation; I15 sources |
++| D25-DC2 | SUSPENDED is excused only while valid official suspension evidence is in force at T. Resumed trading per the exchange's files, or evidence withdrawn or lapsed, with our row missing, gives MISSING_DATA | 18.1 SUSPENDED row and "Suspension evidence must be in force"; 19.1 "Evidence expiry" |
++| D25-DC3 | `NOT_TRADABLE` defers and never discards an outstanding leaver exit. It is committed when tradable and retried under rule 4, exempt from K = 5. No invented fill and no bypass of evidence, liquidity, VOID or kill-switch rules | 18.1 effect table and commit rule; 29.2 annotation; I15 step 5 |
++| D25-DC4 | EQ exits are within D25. BE-series exits are not approved (TB5 and your separate approval). An exit whose only row is BE is not filled and stays open. The D29 limit source reading series EQ or BE is evidence handling, not a BE approval | 18.1 item 4; 19.4 B; 29.6; register D25 and D25-BE rows, list 2; I15 step 5 |
++| D25-DC5 | Classes, evidence hashes and all four counts are immutable after T's cut-off, in either direction. Later findings become new linked incident records. Session evidence is append-only | 18.1 "Immutability"; 19.1 counts rules |
++| D25-DC6 | D25 cannot override D21 integrity restrictions, the D29 price and band evidence, the D5/D26 carry-over rules or the D24 leaver-exit constraints. Where they appear to conflict, the other rule governs | 18.1 "D25 overrides none of the following"; register D25 row |
++
++### 30.3 Status after Revision 17
++
++| ID | Status |
++|---|---|
++| D25 | **APPROVED (core), 2026-12-08**, with the exclusions above. *(Until Revision 16: PENDING USER APPROVAL.)* |
++| D25-BE | **PROPOSED; not approved.** Needs TB5 evidence and your separate approval |
++| X = 3, Y = 5 (D18 items 11, 12) | **UNAPPROVED and INACTIVE** (unchanged) |
++| D24, D5 (K = 5) with D26, D21, D8, D27, D4, D7 | APPROVED (unchanged) |
++| D29-T / D29-R | ACCEPTED / CONDITIONALLY APPROVED for paper-trading simulation design only (unchanged) |
++| D6 | DESIGN APPROVED (unchanged) |
++| D1, D9, D10, D11, D13, D17 | Unchanged (29.1) |
++| D23, CA-X, D21-RC entries, D22, D28, D14, D16, D19, D20 | PENDING (unchanged) |
++
++### 30.4 Cross-document check
++
++| Reference | Result |
++|---|---|
++| D18 thresholds (28.2 items 11 and 12; register D18 table) | Unchanged. X and Y are unapproved and inactive. The D25 annotations say so in 18.1, 19.1 and 20.3 |
++| D24 membership and leaver exits (10 G2-MEM-07/08, 17.3, 29.2, I15) | Rules unchanged. Annotations added for D25-DC1 and D25-DC3 |
++| D5 and D26 carry-over (3.3, 29.2) | Unchanged. The K = 5 exemption for index-leaver exits is preserved and restated in D25-DC3 |
++| D21 kill switch (17.7, 29.3) | Unchanged. D25 adds no carve-out (D25-DC6). Index-leaver exits are still cancelled under any kill switch |
++| D29 execution evidence (26.2, 26.3, 18.1 item 3) | Unchanged. The stale line "D25 itself is still PENDING" is struck through |
++| TB5 and BE (18.1 item 4, B8, 19.4 B, 20.4, 29.6; register Part 2, list 2) | BE-series exits are unapproved everywhere |
++| D23 / I14 | D25 exists only as the register transcription. I14's examples of limited approvals now include D25. No record, signature or identifier is created |
++
++**Open point found (not decided).** It is not settled whether a **BE-series close** counts as a valid close for D25 classification and valuation. The documents differ:
++- 18.1 defines MISSING_DATA as "no valid row" without naming a series;
++- V_i,T (21.1) uses series EQ;
++- the data-coverage figures (24.6) count 28 BE member-sessions as price rows.
++
++D25 does not decide this, and this revision chooses no rule. It belongs with D25-BE and TB5 and needs your decision.
++
++### 30.5 Unchanged and still open
++
++**Pending your decision:**
++- D22;
++- D28 (and the calendar source, TB6);
++- D10 refinement and F2;
++- D11 R1–R4;
++- D20;
++- D23 (including the signing choice);
++- D14;
++- D16;
++- D19;
++- CA-X;
++- D21-RC entries;
++- the leaver-exit kill-switch question (29.2);
++- the BE-close point (30.4).
++
++**Waiting on evidence:**
++- D9 methodology (TB4);
++- D25-BE (TB5);
++- D12.
++
++**Explicitly not approved:**
++- all 13 D18 parameters, including X = 3 and Y = 5, which stay unapproved and inactive (28.2);
++- the G4 rehearsal length;
++- D2.
++
++**G0 is not complete. G1 is not authorised.** No implementation, PRODUCTION profile, broker connection or paper trading is authorised by this revision.
++
+ ---
+ 
+ **Confirmation.** In preparing this document:
+@@ -3404,3 +3565,5 @@
+ **REVISION 15: D11, D18 AND G4 CLASSIFIED; AUDIT FINDINGS A1–A4 CORRECTED — NO VALUE APPROVED OR ACTIVATED — PHASE 8A IMPLEMENTATION NOT STARTED.**
+ 
+ **REVISION 16: APPROVED DECISIONS RECORDED; D5/D24 LEAVER EXEMPTION RECORDED; CORRECTIONS DC1–DC13 APPLIED — PENDING DECISIONS UNCHANGED — NO VALUE APPROVED OR ACTIVATED — G0 NOT COMPLETE — PHASE 8A IMPLEMENTATION NOT STARTED.**
++
++**REVISION 17: D25 CORE APPROVAL RECORDED (BE-SERIES EXITS EXCLUDED; X AND Y UNAPPROVED AND INACTIVE); CLARIFICATIONS D25-DC1–DC6 APPLIED — OTHER DECISIONS UNCHANGED — NO VALUE APPROVED OR ACTIVATED — G0 NOT COMPLETE — G1 NOT AUTHORISED — PHASE 8A IMPLEMENTATION NOT STARTED.**
+--- docs/phase8/evidence/G0/RUN-20261208-03/pre_edit/docs/PHASE8A_DECISION_REGISTER.md	2026-12-08 05:23:41.367511275 +0000
++++ docs/PHASE8A_DECISION_REGISTER.md	2026-12-08 05:25:48.717325387 +0000
+@@ -1,4 +1,4 @@
+-# Phase 8A: Decision Register (Revision 16: approved decisions recorded; D5/D24 leaver exemption; corrections DC1–DC13)
++# Phase 8A: Decision Register (Revision 17: D25 core approval recorded; clarifications D25-DC1–DC6. Revision 16: approved decisions recorded; D5/D24 leaver exemption; corrections DC1–DC13)
+ 
+ **Status:**
+ - Design checkpoint. **Phase 8A implementation has not started.**
+@@ -18,6 +18,21 @@
+ 
+ None of my recommendations has been converted into an approved decision. Every risk threshold is **unapproved and inactive**.
+ 
++**Revision 17 changes (documentation only; your authorisation of 2026-12-08):**
++- **D25 APPROVED (core)**, with your stated exclusions and clarifications. Your verbatim text and scope are under "Recorded user decisions"; the status row keeps the earlier status.
++- **Not approved:**
++  - X = 3 and Y = 5: D18 parameters, unapproved and inactive;
++  - BE-series exits: D25-BE stays PROPOSED, needing TB5 evidence and your separate approval.
++- Clarifications **D25-DC1–DC6** are written into design 18.1 and 19.1 (summary in design 30.2). They cover:
++  - identifier mapping and evidence precedence;
++  - suspension evidence in force;
++  - `NOT_TRADABLE` defers leaver exits and never discards them;
++  - the EQ/BE split;
++  - immutability after the cut-off;
++  - no override of D21, D29, D5 or D24.
++- Cross-references annotated: D8, D24, the dependency note, the D23–D28 summary, Part 1, Part 2 and the final classification lists. No other decision or status changed.
++- No approval-record identifier or signature was created; D23 is still pending.
++
+ **Revision 16 changes (documentation only; your authorisation of 2026-12-08):**
+ - Your approvals are recorded, with scope, conditions and dependencies:
+   - D4 (D28 dependency and manual dividend-filing procedure outstanding);
+@@ -156,7 +171,7 @@
+ | D5 | Carry-over K = 5 sessions, original target, supersession (D26), CA exits exempt | **APPROVED** (2026-12-07, with D26), including **K = 5**. **Clarification (your decision, 2026-12-08):** the K = 5 expiry exemption covers CA exits (unchanged) **and index-leaver exits** (D24 rule 4). Exempt exits are retried under the applicable exit rules until feasible. No other safety, integrity, membership, price-evidence or execution constraint is bypassed. *(Until Revision 15: PENDING USER APPROVAL.)* | — | D26; CA-X (pending) for the CA-exit rules themselves; D24 |
+ | D6 | Liquidity cap, separate for each side. Buy = CashLoop_ABP(min(floor(RV′/p_fill), cap_S)), with RV′ applied by the unchanged engine (TV = min(RV, (cap_S + ½) × p_fill)); sell = min(RS, cap, held). Order of operations F1–F3, E1–E7; test T-D6-ORDER (design 23.1 as amended by 24.5) | **DESIGN APPROVED — implementation and permanent repository test verification pending** (2026-12-07; design 26.1). Evidence: 13 scratchpad cases and 3,000 random comparisons (design validation, **not** repository tests). The existing engine's behaviour is preserved. **p = 1% UNAPPROVED (D18).** Liquidity layer not implemented | Permanent T-D6-ORDER suite (at implementation); p under D18 | D5, D25, D28 |
+ | D7 | ATR stop and 0.5% per-trade risk do not act on the paper portfolio | **APPROVED** (2026-12-07). *(Until Revision 15: PENDING USER APPROVAL.)* | — | — |
+-| D8 | C1–C5 mandatory before start (design 6, 17.6, 18.5) | **APPROVED** (2026-12-07): the C1–C5 specifications, their mandatory status before the official start, and the L1/L2/L3 testing and activation layers, with SCENARIO as part of L2 (design 17.6). **Approval activates no threshold** (design 20.3). It does not approve or activate any D18 value. *(Until Revision 15: PENDING USER APPROVAL.)* | The dependencies limit completion of the dependent controls; they do not undo the approval | D21 (CA exits; approved), D24 (membership; approved), D25 (missing prices; pending), D9 methodology (C1; pending), D10 refinement (pending) |
++| D8 | C1–C5 mandatory before start (design 6, 17.6, 18.5) | **APPROVED** (2026-12-07): the C1–C5 specifications, their mandatory status before the official start, and the L1/L2/L3 testing and activation layers, with SCENARIO as part of L2 (design 17.6). **Approval activates no threshold** (design 20.3). It does not approve or activate any D18 value. *(Until Revision 15: PENDING USER APPROVAL.)* | The dependencies limit completion of the dependent controls; they do not undo the approval | D21 (CA exits; approved), D24 (membership; approved), D25 (missing prices; pending; **[Revision 17: core approved 2026-12-08; BE-series exits pending]**), D9 methodology (C1; pending), D10 refinement (pending) |
+ | D9 | Classification | **Source APPROVED provisionally; methodology PROPOSED** | Approve the methodology (below); C1 stays inactive until then | — |
+ | D10 | Drawdown behaviour (halt buys, sells allowed, manual reset) | **APPROVED** (behaviour). Refinement (dual trigger on risk and reported equity; F2 for C2): PENDING USER APPROVAL | θ and θ_recover: D18 | D18, D22 |
+ | D11 | 500 valid / 525 scheduled | **APPROVED** | Rules R1–R4 (cumulative denominator, the floors, the 13-VOID budget warning, irreversible COMPROMISED): PENDING USER APPROVAL (design 18.3). **[Revision 15: the floors and the 13-VOID warning are D11 validity and integrity rules, not D18 (your decision).]** | — |
+@@ -180,8 +195,8 @@
+ - forward-only late discovery (`MEMBERSHIP_LATE`);
+ - **leaver-exit rules 1–4**, with the K = 5 exemption for index-leaver exits (see D5).
+ 
+-Does not approve D25, CA-X or any D18 value. *(Until Revision 15: PENDING USER APPROVAL.)* | I15 procedure (draft) to be reviewed | C4; D25 (pending) for the class names; CA-X (pending) for merger and demerger exits |
+-| D25 | Missing-price classes and counts | PENDING USER APPROVAL (design 18.1, 19.1): **n_gap ≥ 3 → VOID**; **n_excused + n_prelist ≥ 5 → review**; n_stale has no validity effect. BE-series exits: PROPOSED. The values 3 and 5 are D18 parameters | Approve the classes, counts and triggers | C4, D24 |
++Does not approve D25, CA-X or any D18 value. **[Revision 17: D25 core was approved separately, on 2026-12-08.]** *(Until Revision 15: PENDING USER APPROVAL.)* | I15 procedure (draft) to be reviewed | C4; D25 (~~pending~~ core approved 2026-12-08, Revision 17) for the class names; CA-X (pending) for merger and demerger exits |
++| D25 | Missing-price classes and counts | **APPROVED: core D25, with the stated exclusions and clarifications** (2026-12-08; design 18.1, 19.1, 30). **Approved:** the five classes (TRANSITION_RESOLVED, TRANSITION_UNRESOLVED, PRE_LISTING, SUSPENDED, MISSING_DATA); mechanical, evidence-based classification from evidence published by T's cut-off, hashed and stored, with no retrospective reclassification; the four counts n_gap, n_excused, n_prelist and n_stale; the trigger **forms** (n_gap ≥ X → VOID; n_excused + n_prelist ≥ Y → incident and validity review, never automatic VOID; n_stale has no session-validity effect); and the EQ full-exit evidence process (commit without T's close; fill only on valid T+1 official price, identifier mapping, opening-price and band evidence; no estimated, stale or substituted price). **Not approved:** X = 3 and Y = 5 (D18 parameters, unapproved and inactive); BE-series exits (D25-BE: PROPOSED; TB5 evidence and your separate approval needed). **Preserved:** D24 membership and leaver rules 1–4 with the K = 5 exemption (`NOT_TRADABLE` defers a leaver exit and never discards it); the D21 integrity override; all execution-evidence restrictions. D25 creates no kill-switch exception. Clarifications D25-DC1–DC6 are in design 18.1 and 19.1 (summary 30.2). *(Until Revision 16: PENDING USER APPROVAL (design 18.1, 19.1): **n_gap ≥ 3 → VOID**; **n_excused + n_prelist ≥ 5 → review**; n_stale has no validity effect. BE-series exits: PROPOSED. The values 3 and 5 are D18 parameters.)* | X and Y (D18, separate approval records); D25-BE (TB5 and your approval); the BE-close classification point (design 30.4; not decided) | C4, D24; D18 (values); D21; D29 |
+ | D26 | Carried-order supersession | **APPROVED** (2026-12-07, with D5). *(Until Revision 15: PENDING USER APPROVAL.)* | — | D5 |
+ | D27 | Fractional CA entitlements floored | **APPROVED** (2026-12-07): floor to whole shares; the residue recorded as unrecognised fractional entitlement. *(Until Revision 15: PENDING USER APPROVAL.)* | — | — |
+ | D28 | Settlement-aware cash | PENDING USER APPROVAL (design 18.2, 19.3): settlement by the NSE Clearing calendar (fail closed); reservations reduce buying power **and withdrawable cash**; broker assumptions B1–B10 **UNVERIFIED** | Approve; calendar source to be identified | NSE Clearing calendar |
+@@ -189,7 +204,7 @@
+ | D29 | Opening-fill price limits: per-session regime from the change file dated S plus the sec_list published after T's close, fetched and anchored before S's open (D29-T); dynamic d = 10% at the start of day (SEBI master circular 2.5.2) or fixed b%; candidate bases resolved by interval intersection (empty → reject); limits from the exchange's `PricRg` and tick from `BidIntrvl` (design 25.3, consolidated in 26.3); the recomputation (candidate bases, interval intersection, rounding) is a cross-check only; one-tick test; `bh` audit only | **D29-T: ACCEPTED** (design 26.2). **D29-R: CONDITIONALLY APPROVED for paper-trading simulation design only; NOT approved for live trading or broker execution** (design 26.3). Limits = `PricRg`, tick = `BidIntrvl`, from the security file dated T; fail closed. Conditions: field definitions not confirmed by an NSE specification; opening price (auction or first trade) uncertain; not fully verified; not an official confirmation of NSE opening-auction behaviour. d = 10% UNAPPROVED (cross-check only) | NSE field specification (if obtainable); V8; implementation and tests | Section 4, D6, D25 |
+ 
+ ### Dependency notes
+-- **D8 goes with D21, D24 and D25.** C5's handling of CA exits is D21; C4's rules are D24 and D25. D8 can be approved together with them or after them.
++- **D8 goes with D21, D24 and D25.** C5's handling of CA exits is D21; C4's rules are D24 and D25. D8 can be approved together with them or after them. **[Revision 17: D8, D21, D24 and D25 (core) are now all approved. D25-BE (not approved), the D21-RC entries and every D18 value remain open.]**
+ - **The official start needs D9** (F6): C1 is mandatory and needs the D9 methodology.
+ - **D13's deadline evidence needs the activity endpoint (unverified) or D14** (F7).
+ - **C1 depends on D9.** It stays inactive even if 25% is approved, until the D9 methodology is approved.
+@@ -561,7 +576,7 @@
+ |---|---|---|---|
+ | D23 | Approval records | Immutable, hash-chained `approval` records with decision ID, approved value, document SHA-256 or commit, approver, verbatim text, times, RFC 3161 token, optional approver signature, and a forward-only amendment rule (design 17.2) | Without it, "approved" is not machine-checkable |
+ | D24 | Membership updates | Point-in-time table keyed by security and ISIN; universe at T = members effective at T+1 as known at T; late discoveries are corrected forward only (design 17.3). **[APPROVED 2026-12-08, with its clarifications and leaver rules; see the status table]** | Survivorship bias and retroactive edits are otherwise possible |
+-| D25 | Price coverage | A missing member gets `NO_PRICE`; ≥ 3 → VOID. Evidence: at most 1 untradable member at a time in 972 accepted sessions (design 17.4) | Replaces "any missing → VOID" (X2) |
++| D25 | Price coverage | A missing member gets `NO_PRICE`; ≥ 3 → VOID. Evidence: at most 1 untradable member at a time in 972 accepted sessions (design 17.4) | Replaces "any missing → VOID" (X2). **[Revision 17: superseded by the D25 approval (status table; design 18.1, 19.1, 30): classes, with n_gap ≥ X → VOID. X = 3 is unapproved]** |
+ | D26 | Supersession | When a new decision targets a security with a carried order, the carried order is marked `SUPERSEDED` and the new order replaces it. Never two live orders for one security | X10 |
+ | D27 | Fractional entitlements | A verified bonus or split giving fractional shares: floor to whole shares; the residue is recorded as "unrecognised fractional entitlement" (no cash-in-lieu assumed) | X11 |
+ | D28 | Same-day proceeds | **Revision 5:** settlement-aware ledger (T+1); no same-day reuse; separate states for unsettled proceeds, buying power and withdrawable cash (design 17.5) | E7; realism takes priority over `Engine.run` equivalence |
+@@ -633,6 +648,8 @@
+ | 2026-12-08 | D24 leaver exits | **APPROVED** (rules first given in your test-execution request; confirmed "ALREADY been approved by me"; wording as restated in your Revision 16 authorisation) | "1. Timely announcement: if removal is known before the previous session's cut-off, sell at the open of the last membership session. 2. Late announcement before the effective date: sell at the first feasible open after discovery. 3. Discovery after the effective date: record MEMBERSHIP_LATE and sell at the first feasible open after discovery. 4. Failed exit because of missing prices, band limits or liquidity: continue retrying under the applicable exit rules until feasible." |
+ | 2026-12-08 | D5 / D24 | **APPROVED CLARIFICATION** (D5 and D24 interaction; the original D5 and D24 records above are unchanged) | "I explicitly approve extending the existing D5 K = 5 carry-over expiry exemption to index-leaver exits." "Corporate-action exits retain their existing exemption from the K = 5 carry-over expiry. Index-leaver exits also receive an exemption from the K = 5 carry-over expiry. If an index-leaver exit cannot execute because of missing prices, band limits or liquidity, it must continue to be retried under the applicable exit rules until execution becomes feasible. This implements the already-approved D24 leaver-exit rule 4. Do not interpret this as permission to bypass other safety, integrity, membership, price-evidence or execution constraints." |
+ | 2026-12-08 | DC1–DC13 | **DOCUMENTATION AUTHORISED** (not a decision) | "I explicitly authorise you to record my previously approved decisions and perform the required Phase 8A documentation corrections. This authorisation covers documentation changes only. It does NOT authorise G1 implementation." |
++| 2026-12-08 | D25 | **APPROVED: core D25, with the stated exclusions and clarifications** (BE-series exits excluded; X and Y not approved; Revision 17 records it, dated by your message) | "D25 — APPROVE CORE D25 with the stated exclusions and clarifications." Scope, as stated in your message (line breaks removed; bullets shown as •): "1. Five classes: • TRANSITION_RESOLVED • TRANSITION_UNRESOLVED • PRE_LISTING • SUSPENDED • MISSING_DATA 2. Mechanical, evidence-based classification using information published by T's cut-off. Evidence must be hashed and stored. No retrospective reclassification to rescue a session. 3. Four counts: • n_gap • n_excused • n_prelist • n_stale 4. Approved trigger forms: • n_gap ≥ X causes VOID. • n_excused + n_prelist ≥ Y causes an incident and validity review, not automatic VOID. • n_stale has no session-validity effect. 5. X=3 and Y=5 remain unapproved D18 parameters. Do not activate or represent them as approved. 6. EQ full-exit evidence process is approved. A full exit may be committed without T's close, but a fill requires valid T+1 official price, identifier mapping, opening-price and band evidence. No estimated, stale or substituted execution price. 7. BE-series exits remain excluded. They are proposed and require TB5 evidence and separate user approval. 8. Preserve D24 point-in-time membership and all approved D24 leaver-exit rules, including the K=5 expiry exemption. 9. NOT_TRADABLE defers an outstanding D24 leaver exit; it does not discard it. 10. Preserve D21 integrity override and all execution-evidence restrictions. D25 creates no kill-switch exception." |
++| 2026-12-08 | D25-DC1–DC6 | **DOCUMENTATION AUTHORISED** (not a decision; not G1 approval) | "You are authorised to: • Record this exact approval in the Phase 8A decision register. • Update the pre-implementation design and relevant decision/evidence records to reflect the approved D25 decision. • Make the six D25 documentation clarifications identified in the D25 decision review. • Run read-only documentation consistency audits." "You are NOT authorised to: • Modify source code, tests, configuration, CI, models or datasets. • Implement any Phase 8 task. • Change or activate D18 thresholds. • Approve BE-series exits. • Create a PRODUCTION profile. • Start paper trading or connect a broker. • Commit, push, merge or delete files. • Treat this authorisation as G1 implementation approval." (bullets shown as •) "DC1. Define classification evidence precedence and identifier mapping so one member cannot receive conflicting classes. DC2. Explicitly state that SUSPENDED remains excused only while valid official suspension evidence remains in force. If exchange files show the security has resumed trading but our price row is missing, classify it as MISSING_DATA. DC3. Reconcile D25's NOT_TRADABLE handling with D24 leaver exits. Preserve outstanding exit obligations and retries. Do not discard exits because a security is suspended or pre-listing. Do not invent a fill or bypass the applicable execution constraints. DC4. Make the EQ/BE distinction explicit. EQ exits are within the approved D25 scope. BE-series exits remain unapproved and blocked by TB5 and separate approval. DC5. Confirm that classifications and all four counts are immutable after T's cut-off. Preserve append-only session evidence. DC6. State explicitly that D25 cannot override D21 integrity restrictions, D29 price/band evidence requirements, D5 carry-over rules or D24 leaver-exit constraints." |
+ | 2026-12-07 | D29 | **NOT APPROVED / REQUIRES INVESTIGATION** | "D29 — NOT APPROVED / REQUIRES INVESTIGATION: Read the actual price-band implementation and identify precisely which data fields are used to reject opening fills. Determine whether the current same-session band-hit file introduces look-ahead. Propose a point-in-time-safe opening-fill rule using only information available before execution. Do not remove price-band protection without a defensible replacement." |
+ 
+ These are recorded here, in register form, until the host exists. They will be transcribed as D23 records first on the host (F8). Implementation is **not authorised**.
+@@ -669,7 +686,7 @@
+ | F2 (with D10/D22) | The C2 weekly loss excludes recognition gains booked that week | 20.1 |
+ | D23 | Immutable approval records (fields, chain, anchor, amendment rules). Signature: **your choice**, sign or don't sign | 17.2 |
+ | D24 (**APPROVED 2026-12-08**) | Point-in-time membership by security and ISIN; universe = members effective at T+1 as known at T; forward-only corrections | 17.3 |
+-| D25 | Classes (TRANSITION_RESOLVED or UNRESOLVED, PRE_LISTING, SUSPENDED, MISSING_DATA); counts n_gap, n_excused, n_prelist, n_stale; trigger **forms** (n_gap ≥ X → VOID; n_excused + n_prelist ≥ Y → review). **X and Y are not approved here** | 18.1, 19.1 |
++| D25 (**APPROVED 2026-12-08**: core; BE-series exits excluded) | Classes (TRANSITION_RESOLVED or UNRESOLVED, PRE_LISTING, SUSPENDED, MISSING_DATA); counts n_gap, n_excused, n_prelist, n_stale; trigger **forms** (n_gap ≥ X → VOID; n_excused + n_prelist ≥ Y → review). **X and Y are not approved here** | 18.1, 19.1 |
+ | D27 (**APPROVED 2026-12-07**) | Fractional CA entitlements floored; the residue recorded as unrecognised | 14 E10 |
+ | D28 | Settlement ledger (SC, USP, UBO, TDC, ABP, WC, reservations); settlement by the NSE Clearing calendar, fail closed; no same-day reuse; B1–B10 conservative and **unverified** | 18.2, 19.3 |
+ 
+@@ -679,7 +696,7 @@
+ |---|---|
+ | D9 | Classification methodology. The effective date and currency of the July 2023 structure are **not verified**. **C1, and therefore the official start (F6), depends on it** |
+ | D12 | Total-return index: investigation only |
+-| D25-BE | Exits in the BE series (B8) |
++| D25-BE | Exits in the BE series (B8). **[Revision 17: still PROPOSED and unapproved. Excluded from the D25 approval; needs TB5 evidence and your separate approval]** |
+ | D29 | **Revision 14: D29-T ACCEPTED; D29-R CONDITIONALLY APPROVED for paper-trading simulation design only (design 26.3).** Open conditions: NSE field specification for `PricRg` and `BidIntrvl` not obtained; V8 (auction price or first trade) unresolved; limitations V1–V15 (26.4). ~~NOT APPROVED. Revised D29-R (design 24.7) proposed; V1–V13 listed (V4 blocks the start)~~ (superseded) |
+ | D28-cal | The settlement-calendar source (must exist before any rehearsal that settles trades) |
+ | B1–B10 | Broker assumptions: unverified; non-blocking because each is conservative |
+@@ -759,13 +776,13 @@
+ - D10 refinement (dual trigger on risk and reported equity).
+ - D11 rules R1–R4.
+ - D14, D16, D19, D20, D21 (option b with the integrity override), D22, D23, D24.
+-- D25 (classes and rule; not the BE-series item).
++- ~~D25 (classes and rule; not the BE-series item).~~ **[Revision 17: D25 core APPROVED 2026-12-08.]**
+ - D27, D28.
+ 
+ **2. Still needing clarification:**
+ - **D9:** the effective date and current status of the classification structure (NOT VERIFIED). C1 stays inactive.
+ - **D12:** total-return index (investigation only).
+-- **D25:** BE-series exits.
++- **D25:** BE-series exits. **[Revision 17: still open. Needs TB5 evidence and your separate approval.]**
+ - **D28:** the NSE Clearing settlement-calendar source.
+ - **D23:** whether you will sign approvals.
+ - **D1:** final confirmation at freeze.
+@@ -836,3 +853,5 @@
+ **REVISION 15: D11, D18 AND G4 CLASSIFIED; AUDIT FINDINGS A1–A4 CORRECTED — NO VALUE APPROVED OR ACTIVATED — PHASE 8A IMPLEMENTATION NOT STARTED.**
+ 
+ **REVISION 16: APPROVED DECISIONS RECORDED (D4, D5 + D26, D7, D8, D21, D24, D27); D5/D24 LEAVER EXEMPTION RECORDED; CA-X AND D21-RC ROWS ADDED — PENDING DECISIONS UNCHANGED — NO VALUE APPROVED OR ACTIVATED — G0 NOT COMPLETE — PHASE 8A IMPLEMENTATION NOT STARTED.**
++
++**REVISION 17: D25 CORE APPROVAL RECORDED (BE-SERIES EXITS EXCLUDED; X AND Y UNAPPROVED AND INACTIVE); CLARIFICATIONS D25-DC1–DC6 — OTHER DECISIONS UNCHANGED — NO VALUE APPROVED OR ACTIVATED — G0 NOT COMPLETE — G1 NOT AUTHORISED — PHASE 8A IMPLEMENTATION NOT STARTED.**
+--- docs/phase8/evidence/G0/RUN-20261208-03/pre_edit/docs/phase8/I14_APPROVAL_RECORD_PROCEDURE.md	2026-12-08 05:23:41.369051365 +0000
++++ docs/phase8/I14_APPROVAL_RECORD_PROCEDURE.md	2026-12-08 05:25:48.717684362 +0000
+@@ -23,7 +23,7 @@
+    - the chain fields.
+ 
+    **[PENDING D23]** for the whole field list.
+-3. **Conditional and limited approvals** keep their exact scope in `approved_value` and `approval_text`. Examples: D29-R (paper-trading simulation only), D6 (design approved, tests pending) and D1 (provisional). They are never stored as unconditional approvals.
++3. **Conditional and limited approvals** keep their exact scope in `approved_value` and `approval_text`. Examples: D29-R (paper-trading simulation only), D6 (design approved, tests pending) and D1 (provisional). **[Revision 17]** Also D25: core approved, with BE-series exits excluded and X and Y not approved. They are never stored as unconditional approvals.
+ 4. **Timestamp:** an RFC 3161 token over the record hash. **[PENDING D14]** The authority is not chosen (I9).
+ 5. **Signature: [PENDING D23 — your choice].** The design recommends your own signature over the record hash. Without one, a record shows only that the operator transcribed an approval. **No signing procedure is defined until you decide.**
+ 6. **Write once and anchor:**
+@@ -42,7 +42,7 @@
+ 
+ ## 5. Not covered by this draft
+ 
+-- The D18 values: none is approved.
++- The D18 values: none is approved. **[Revision 17]** This includes X = 3 and Y = 5 under D25.
+ - D2.
+ - Who the operator is.
+ - Your signing method.
+--- docs/phase8/evidence/G0/RUN-20261208-03/pre_edit/docs/phase8/I15_MEMBERSHIP_UPDATE_PROCEDURE.md	2026-12-08 05:23:41.369071364 +0000
++++ docs/phase8/I15_MEMBERSHIP_UPDATE_PROCEDURE.md	2026-12-08 05:25:48.717877108 +0000
+@@ -1,6 +1,6 @@
+ # I15: Membership-Update Procedure (DRAFT for your review)
+ 
+-**Status:** this is a draft (Revision 16), not in effect. It implements D24, which you approved on 2026-12-08 (design 17.3, 29.2). Items marked **[REVIEW]** are operational details for you to confirm. Items marked **[PENDING]** depend on decisions you haven't made yet. It needs the persistent host (I1) and network access (I7) before it can run.
++**Status:** this is a draft (Revision 16; **Revision 17:** D25 references updated after your D25 core approval of 2026-12-08), not in effect. It implements D24, which you approved on 2026-12-08 (design 17.3, 29.2). Items marked **[REVIEW]** are operational details for you to confirm. Items marked **[PENDING]** depend on decisions you haven't made yet. It needs the persistent host (I1) and network access (I7) before it can run.
+ 
+ ## 1. Purpose
+ 
+@@ -12,8 +12,8 @@
+ |---|---|
+ | NSE Indices constituent file (`ind_nifty50list.csv`, www.niftyindices.com) | Daily whole-universe check |
+ | NSE Indices index-change press releases | Announcement of additions and removals, with effective dates |
+-| NSE symbol-change and ISIN-change circulars | Renames and ISIN transitions (D25 classes, **[PENDING]**) |
+-| NSE Indices demerger-inclusion notices | Pre-listing constituents (D25 PRE_LISTING **[PENDING]**; CA-X **[PENDING]**) |
++| NSE symbol-change and ISIN-change circulars | Renames and ISIN transitions (D25 classes, ~~**[PENDING]**~~ **approved 2026-12-08**; mapping and precedence in design 18.1, D25-DC1) |
++| NSE Indices demerger-inclusion notices | Pre-listing constituents (D25 PRE_LISTING ~~**[PENDING]**~~ **approved 2026-12-08**; CA-X **[PENDING]**) |
+ 
+ ## 3. Daily steps (session T)
+ 
+@@ -29,7 +29,8 @@
+    - timely removal: sell at the open of the last member session;
+    - late announcement before the effective date: sell at the first feasible open after discovery;
+    - discovery after the effective date: `MEMBERSHIP_LATE`, and sell at the first feasible open after discovery;
+-   - failed exits are retried, exempt from K = 5, with no bypass of evidence or integrity rules.
++   - failed exits are retried, exempt from K = 5, with no bypass of evidence or integrity rules;
++   - **[Revision 17, D25-DC3]** a leaver exit for a SUSPENDED or PRE_LISTING security is recorded `NOT_TRADABLE`. That **defers** it; it is never discarded. It is committed by the first decision at which it is tradable, in series EQ only (BE-series exits are not approved; D25-DC4).
+ 6. **Reconciliation** after a mismatch:
+    - identify the cause (a missed announcement, a file error, an ISIN or rename transition);
+    - record a correction as a new linked record, effective from the next decision;
+@@ -49,9 +50,9 @@
+ | Case | Handling |
+ |---|---|
+ | Rename with an unchanged ISIN | Same `security_id`; no membership change |
+-| ISIN change | Continues on the same `security_id` only if the change is verified (TRANSITION_RESOLVED); otherwise TRANSITION_UNRESOLVED (D25 classes, **[PENDING]**) |
++| ISIN change | Continues on the same `security_id` only if the change is verified (TRANSITION_RESOLVED); otherwise TRANSITION_UNRESOLVED (D25 classes, ~~**[PENDING]**~~ **approved 2026-12-08**) |
+ | Merger or demerger | Removal date, parent exit and entrant from the press release. The parent's exit follows the leaver rules. Entitlements follow CA-X (**[PENDING]**) and D27 |
+-| Pre-listing constituent | D25 PRE_LISTING (**[PENDING]**); entitlement unvalued until listing |
++| Pre-listing constituent | D25 PRE_LISTING (~~**[PENDING]**~~ **approved 2026-12-08**); entitlement unvalued until listing |
+ 
+ ## 6. Genesis seeding (D24 9(h))
+ 
+== diffstat
+PHASE8A_PREIMPLEMENTATION_DESIGN.md removed/changed-old lines: 20
+PHASE8A_PREIMPLEMENTATION_DESIGN.md added/changed-new lines: 183
+PHASE8A_DECISION_REGISTER.md removed/changed-old lines: 10
+PHASE8A_DECISION_REGISTER.md added/changed-new lines: 29
+phase8/I14_APPROVAL_RECORD_PROCEDURE.md removed/changed-old lines: 2
+phase8/I14_APPROVAL_RECORD_PROCEDURE.md added/changed-new lines: 2
+phase8/I15_MEMBERSHIP_UPDATE_PROCEDURE.md removed/changed-old lines: 6
+phase8/I15_MEMBERSHIP_UPDATE_PROCEDURE.md added/changed-new lines: 7

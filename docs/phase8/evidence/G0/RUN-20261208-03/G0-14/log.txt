@@ -1,0 +1,11 @@
+G0-14 (new): current documents = Revision 16 copies + exactly the declared Revision 17 edits
+PHASE8A_PREIMPLEMENTATION_DESIGN.md edits: 28 sha256: d8707da30ae8f1ed6165bc3a97a3db5d351a19e539556d9fac4d28e0e9ea1f50 lines: 3569
+PHASE8A_DECISION_REGISTER.md edits: 14 sha256: ab3397f328f54a6794828798d227646dbb19fb0afd615b4aa319db865801ad42 lines: 857
+I14_APPROVAL_RECORD_PROCEDURE.md edits: 2 sha256: 04cabf20a6f96cab4b59b826dd371eb10e549bf26030aea442b6d1d903f4690b lines: 48
+I15_MEMBERSHIP_UPDATE_PROCEDURE.md edits: 6 sha256: 54df801c870df47ed0dabfb572a3e05d4186f71bf2635f507de3d5e324362920 lines: 67
+DRY RUN OK
+  [OK ] apply17.py applies cleanly to the Revision 16 copies (all anchors unique)
+  [OK ] PHASE8A_PREIMPLEMENTATION_DESIGN.md: reproduced SHA-256 equals current file -- d8707da30ae8f1ed6165bc3a97a3db5d351a19e539556d9fac4d28e0e9ea1f50
+  [OK ] PHASE8A_DECISION_REGISTER.md: reproduced SHA-256 equals current file -- ab3397f328f54a6794828798d227646dbb19fb0afd615b4aa319db865801ad42
+  [OK ] I14_APPROVAL_RECORD_PROCEDURE.md: reproduced SHA-256 equals current file -- 04cabf20a6f96cab4b59b826dd371eb10e549bf26030aea442b6d1d903f4690b
+  [OK ] I15_MEMBERSHIP_UPDATE_PROCEDURE.md: reproduced SHA-256 equals current file -- 54df801c870df47ed0dabfb572a3e05d4186f71bf2635f507de3d5e324362920

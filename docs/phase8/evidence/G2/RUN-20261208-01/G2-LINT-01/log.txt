@@ -1,0 +1,81 @@
+ruff: /root/.local/bin/ruff ruff 0.16.9
+== statistics ==
+24	C408   	[ ] unnecessary-collection-call
+11	I001   	[*] unsorted-imports
+ 4	BLE001 	[ ] blind-except
+ 3	DTZ007 	[ ] call-datetime-strptime-without-zone
+ 3	F401   	[*] unused-import
+ 3	RUF007 	[ ] zip-instead-of-pairwise
+ 2	SIM117 	[ ] multiple-with-statements
+ 2	RUF012 	[ ] mutable-class-default
+ 2	RUF059 	[ ] unused-unpacked-variable
+ 1	DTZ011 	[ ] call-date-today
+ 1	DTZ005 	[ ] call-datetime-now-without-tzinfo
+ 1	ISC004 	[ ] implicit-string-concatenation-in-collection-literal
+ 1	PERF102	[ ] incorrect-dict-iterator
+ 1	RUF046 	[*] unnecessary-cast-to-int
+Found 59 errors.
+[*] 15 fixable with the `--fix` option (31 hidden fixes can be enabled with the `--unsafe-fixes` option).
+== full output ==
+src/aura/cli.py:177:5: I001 [*] Import block is un-sorted or un-formatted
+src/aura/cli.py:225:16: BLE001 Do not catch blind exception: `Exception`
+src/aura/config.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+src/aura/data/continuity.py:54:19: RUF007 Prefer `itertools.pairwise()` over `zip()` when iterating over successive pairs
+src/aura/data/corporate_actions.py:155:12: C408 Unnecessary `dict()` call (rewrite as a literal)
+src/aura/data/nse_export.py:46:5: F401 [*] `aura.data.corporate_actions._parse_float` imported but unused
+src/aura/data/nse_export.py:221:16: C408 Unnecessary `dict()` call (rewrite as a literal)
+src/aura/data/nse_export.py:428:15: C408 Unnecessary `dict()` call (rewrite as a literal)
+src/aura/data/nse_export.py:510:27: C408 Unnecessary `dict()` call (rewrite as a literal)
+src/aura/data/nse_pr.py:15:1: I001 [*] Import block is un-sorted or un-formatted
+src/aura/data/nse_pr.py:161:20: DTZ007 Naive datetime constructed using `datetime.datetime.strptime()` without %z
+src/aura/data/quality_report.py:21:18: RUF046 [*] Value being cast to `int` is already an integer
+src/aura/data/quality_report.py:40:9: ISC004 Unparenthesized implicit string concatenation in collection
+src/aura/data/quality_report.py:64:13: DTZ005 `datetime.datetime.now()` called without a `tz` argument
+src/aura/data/securities.py:67:19: PERF102 When using only the values of a dict use the `values()` method
+src/aura/data/securities.py:75:26: RUF007 Prefer `itertools.pairwise()` over `zip()` when iterating over successive pairs
+src/aura/data/share_capital.py:83:21: RUF007 Prefer `itertools.pairwise()` over `zip()` when iterating over successive pairs
+src/aura/data/share_capital.py:212:15: C408 Unnecessary `dict()` call (rewrite as a literal)
+src/aura/data/share_capital.py:276:12: C408 Unnecessary `dict()` call (rewrite as a literal)
+src/aura/data/validation.py:10:1: I001 [*] Import block is un-sorted or un-formatted
+src/aura/db/repository.py:225:5: SIM117 Use a single `with` statement with multiple contexts instead of nested `with` statements
+src/aura/db/repository.py:406:5: SIM117 Use a single `with` statement with multiple contexts instead of nested `with` statements
+src/aura/pipeline.py:122:16: BLE001 Do not catch blind exception: `Exception`
+src/aura/pipeline.py:144:16: BLE001 Do not catch blind exception: `Exception`
+src/aura/pipeline.py:333:23: C408 Unnecessary `dict()` call (rewrite as a literal)
+src/aura/pipeline.py:388:98: DTZ011 `datetime.date.today()` used
+src/aura/pipeline.py:389:12: BLE001 Do not catch blind exception: `Exception`
+tests/synthetic.py:27:17: C408 Unnecessary `dict()` call (rewrite as a literal)
+tests/synthetic.py:30:21: C408 Unnecessary `dict()` call (rewrite as a literal)
+tests/synthetic.py:32:21: C408 Unnecessary `dict()` call (rewrite as a literal)
+tests/synthetic.py:35:17: C408 Unnecessary `dict()` call (rewrite as a literal)
+tests/synthetic.py:37:17: C408 Unnecessary `dict()` call (rewrite as a literal)
+tests/synthetic.py:40:21: C408 Unnecessary `dict()` call (rewrite as a literal)
+tests/synthetic.py:42:17: C408 Unnecessary `dict()` call (rewrite as a literal)
+tests/test_adjust.py:1:1: I001 [*] Import block is un-sorted or un-formatted
+tests/test_adjust.py:94:26: C408 Unnecessary `dict()` call (rewrite as a literal)
+tests/test_bhavcopy.py:1:1: I001 [*] Import block is un-sorted or un-formatted
+tests/test_cli.py:1:1: I001 [*] Import block is un-sorted or un-formatted
+tests/test_cli.py:1:22: F401 [*] `datetime.date` imported but unused
+tests/test_continuity.py:1:1: I001 [*] Import block is un-sorted or un-formatted
+tests/test_continuity.py:4:8: F401 [*] `pytest` imported but unused
+tests/test_continuity.py:67:19: RUF012 Mutable default value for class attribute
+tests/test_continuity.py:70:25: RUF012 Mutable default value for class attribute
+tests/test_corporate_actions.py:1:1: I001 [*] Import block is un-sorted or un-formatted
+tests/test_corporate_actions.py:6:6: C408 Unnecessary `dict()` call (rewrite as a literal)
+tests/test_membership.py:1:1: I001 [*] Import block is un-sorted or un-formatted
+tests/test_nse_bc.py:77:9: C408 Unnecessary `dict()` call (rewrite as a literal)
+tests/test_nse_bc.py:78:9: C408 Unnecessary `dict()` call (rewrite as a literal)
+tests/test_nse_bc.py:79:9: C408 Unnecessary `dict()` call (rewrite as a literal)
+tests/test_nse_bc.py:80:9: C408 Unnecessary `dict()` call (rewrite as a literal)
+tests/test_nse_bc.py:81:9: C408 Unnecessary `dict()` call (rewrite as a literal)
+tests/test_pipeline_db.py:81:21: RUF059 Unpacked variable `fake` is never used
+tests/test_pipeline_db.py:155:5: RUF059 Unpacked variable `summary` is never used
+tests/test_pipeline_db.py:234:17: DTZ007 Naive datetime constructed using `datetime.datetime.strptime()` without %z
+tests/test_pipeline_db.py:236:17: DTZ007 Naive datetime constructed using `datetime.datetime.strptime()` without %z
+tests/test_securities.py:1:1: I001 [*] Import block is un-sorted or un-formatted
+tests/test_validation_and_calendar.py:14:12: C408 Unnecessary `dict()` call (rewrite as a literal)
+tests/test_validation_and_calendar.py:19:12: C408 Unnecessary `dict()` call (rewrite as a literal)
+tests/test_validation_and_calendar.py:84:29: C408 Unnecessary `dict()` call (rewrite as a literal)
+Found 59 errors.
+[*] 15 fixable with the `--fix` option (31 hidden fixes can be enabled with the `--unsafe-fixes` option).
+statistics_exit=1 full_exit=1

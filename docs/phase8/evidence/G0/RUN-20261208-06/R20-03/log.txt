@@ -1,0 +1,7 @@
+R20-03: every hash quoted in the evidence register resolves
+  [OK ] 80 full hashes all found (as a file hash or in evidence content)
+    [non-file] 34595bb8…a5a5 = 34595bb8d22019b4596982947c2a5cf2a4cc896bfb3e38691d23dd89e837a5a5 (quoted in docs/phase8/evidence/G0/RUN-20261208-01/G0-02/log.txt)
+    [non-file] 04178f19…dbff = 04178f191520b8ca5e21be35331fbe208822c0b2151826814eb6a43a5be3dbff (quoted in docs/phase8/evidence/G2/RUN-20261208-01/G2-ENG-01/log.txt)
+    [non-file] 34595bb8…a5a5 = 34595bb8d22019b4596982947c2a5cf2a4cc896bfb3e38691d23dd89e837a5a5 (quoted in docs/phase8/evidence/G0/RUN-20261208-01/G0-02/log.txt)
+    [non-file] 34595bb8…a5a5 = 34595bb8d22019b4596982947c2a5cf2a4cc896bfb3e38691d23dd89e837a5a5 (quoted in docs/phase8/evidence/G0/RUN-20261208-01/G0-02/log.txt)
+  [OK ] 36 abbreviated hashes all resolve

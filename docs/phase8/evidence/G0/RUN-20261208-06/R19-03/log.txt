@@ -1,0 +1,12 @@
+R19-03: conflict split marked approved; precedence and rule text unchanged; references consistent
+  [OK ] five-step precedence lines byte-identical to Revision 18 and in the approved order
+  [OK ] conflict rule text unchanged from Revisions 17/18
+  [OK ] 18.1 split marked approved by you
+  [OK ] no-silent-resolution rule stated (18.1, section 32)
+  [OK ] every arrow-joined precedence sequence (4 found) follows the approved order
+  [OK ] every stated split maps mapping conflict → TRANSITION_UNRESOLVED and other conflict → MISSING_DATA
+  [OK ] design: reference updated (with the approved split, two conflict cases…)
+  [OK ] design: reference updated (an ambiguous or conflicting mapping is TRANSITION_…)
+  [OK ] design: reference updated ([Revision 19: so is the conflict split…)
+  [OK ] design: reference updated (the conflict split (mapping → TRANSITION_UNRESOLVE…)
+  [OK ] I15: reference updated (is TRANSITION_UNRESOLVED, counted in n_gap, with a…)

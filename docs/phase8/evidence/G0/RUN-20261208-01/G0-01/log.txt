@@ -1,0 +1,99 @@
+G0-01: user approvals in the conversation vs the decision register (status table + recorded decisions)
+Expected statuses come from the user's messages of 2026-12-07/08; the audit never upgrades a status.
+
+D3: expected = APPROVED
+  [OK ] status row -- register says: **APPROVED** (2026-12-07; your text recorded below)
+  [OK ] verbatim approval in 'Recorded user decisions'
+
+D4: expected = APPROVED; D28 dependency kept; manual dividend-filing procedure
+  [GAP] status row -- register says: PENDING USER APPROVAL (Revision 5: ex-date receivable, cash at the evidenced payment date, pending indefinitely without evidence; design 17.1)
+  [GAP] verbatim approval in 'Recorded user decisions' -- absent
+  [OK ] D28 dependency documented -- register dependency note 'D28 and D4 ... approved together'
+  [OK ] manual dividend-filing procedure named as dependency
+
+D5: expected = APPROVED incl. K = 5 (with D26)
+  [GAP] status row -- register says: PENDING USER APPROVAL
+  [GAP] verbatim approval in 'Recorded user decisions' -- absent
+  [OK ] K = 5 stated in the D5 row
+
+D26: expected = APPROVED (with D5)
+  [GAP] status row -- register says: PENDING USER APPROVAL
+  [GAP] verbatim approval in 'Recorded user decisions' -- absent
+
+D6: expected = DESIGN APPROVED; permanent tests pending; p = 1% unapproved (D18)
+  [OK ] status row -- register says: **DESIGN APPROVED — implementation and permanent repository test verification pending** (2026-12-07; design 26.1). Evidence: 13 scratchpad cases and 3
+  [OK ] verbatim approval in 'Recorded user decisions'
+
+D7: expected = APPROVED
+  [GAP] status row -- register says: PENDING USER APPROVAL
+  [GAP] verbatim approval in 'Recorded user decisions' -- absent
+
+D8: expected = APPROVED (C1-C5, mandatory, L1/L2/L3); no D18 threshold activated
+  [GAP] status row -- register says: PENDING USER APPROVAL. **Approval activates no threshold** (design 20.3)
+  [GAP] verbatim approval in 'Recorded user decisions' -- absent
+  [GAP] L1/L2(SCENARIO)/L3 mapping recorded
+  [OK ] D8 dependencies D21, D24, D25, D9 listed
+
+D21: expected = APPROVED option (b) + integrity override; 4 documentation clarifications outstanding
+  [GAP] status row -- register says: PENDING USER APPROVAL (recommendation b; **integrity failures always override**, 17.7)
+  [GAP] verbatim approval in 'Recorded user decisions' -- absent
+  [GAP] D21 clarification 1 closed list of trigger reason codes (non-integrity list; others fail closed)
+  [GAP] D21 clarification 2 trigger lists reconciled (register D8 vs design 6.6)
+  [GAP] D21 clarification 3 one integrity-category wording
+  [GAP] D21 clarification 4 committed CA exit cancelled on an integrity kill switch
+  [info] 17.7 present: yes
+
+D24: expected = APPROVED (T+1; missing file -> VOID; 6 clarifications; genesis seeding; leaver rules 1-4)
+  [GAP] status row -- register says: PENDING USER APPROVAL (17.3)
+  [GAP] verbatim approval in 'Recorded user decisions' -- absent
+  [OK ] D24 leaver rule 1 timely: sell at open of last member session -- present (design 7.1, engine behaviour only)
+  [GAP] D24 leaver rule 2 late before effective date: first feasible open after discovery -- absent from both documents
+  [GAP] D24 leaver rule 3 after effective date: MEMBERSHIP_LATE + first feasible open -- absent from both documents
+  [GAP] D24 leaver rule 4 failed exit retried until feasible -- absent from both documents
+  [GAP] D24 clarification 9(a) T+1 confirmed and design 7.1 corrected
+  [GAP] D24 clarification 9(b) anchored fetch time as proof of announcement
+  [GAP] D24 clarification 9(c) missing constituent file -> VOID
+  [GAP] D24 clarification 9(d)/(e) ISIN-change and merger cross-references in 17.3
+  [GAP] D24 clarification 9(f) 17.3 points to 18.1 PRE_LISTING (not 17.4)
+  [GAP] D24 clarification 9(h) genesis seeding rule
+
+D27: expected = APPROVED
+  [GAP] status row -- register says: PENDING USER APPROVAL
+  [GAP] verbatim approval in 'Recorded user decisions' -- absent
+
+D29: expected = D29-T ACCEPTED; D29-R CONDITIONALLY APPROVED (paper-trading simulation only)
+  [OK ] status row -- register says: **D29-T: ACCEPTED** (design 26.2). **D29-R: CONDITIONALLY APPROVED for paper-trading simulation design only; NOT approved for live trading or broker e
+  [OK ] verbatim approval in 'Recorded user decisions'
+
+D1: expected = APPROVED provisionally (preserve)
+  [OK ] status row -- register says: **APPROVED provisionally**
+  [n/a] preserved status; not re-recorded by this audit
+
+D9: expected = source APPROVED provisionally; methodology PROPOSED (preserve)
+  [OK ] status row -- register says: **Source APPROVED provisionally; methodology PROPOSED**
+  [n/a] preserved status; not re-recorded by this audit
+
+D10: expected = APPROVED behaviour; refinement + F2 pending (preserve)
+  [OK ] status row -- register says: **APPROVED** (behaviour). Refinement (dual trigger on risk and reported equity; F2 for C2): PENDING USER APPROVAL
+  [n/a] preserved status; not re-recorded by this audit
+
+D11: expected = APPROVED 500/525; R1-R4 pending (preserve)
+  [OK ] status row -- register says: **APPROVED**
+  [n/a] preserved status; not re-recorded by this audit
+
+D13: expected = APPROVED; execution BLOCKED (preserve)
+  [OK ] status row -- register says: **APPROVED**
+  [n/a] preserved status; not re-recorded by this audit
+
+D17: expected = APPROVED; execution BLOCKED (preserve)
+  [OK ] status row -- register says: **APPROVED**
+  [n/a] preserved status; not re-recorded by this audit
+
+Requirements created by the D24 leaver-exit rules (approved by the user; NOT yet recorded):
+  documentation: register D24 status + recorded decision (verbatim); design 17.3 'Leaver exits' rules 1-4;
+    design 7.1 universe row; D5 exemption list must name leaver exits beside CA exits (rule 4 'retry until
+    feasible' otherwise conflicts with K = 5 expiry); D25/D29/D6 failure causes cross-referenced for rule 4.
+  tests (L1, after G1): G2-MEM-09 timely, G2-MEM-10 late-before-effective, G2-MEM-11 post-effective
+    MEMBERSHIP_LATE, G2-MEM-12 failed-exit retry (no price / band / liquidity) not expired by K = 5.
+
+G0-01 gaps: 30
